@@ -40,6 +40,10 @@ public struct Prestandarad: Identifiable, Hashable, Sendable {
     public var minneGB: Double?
     public var kostnadPerKörning: Double?
     public var tokensUt: Spann?
+    /// Hur mycket upprepade körningar av samma dokument skiljer sig åt, i
+    /// procent av medianen. Medianen över dokumenten. Saknas när inget
+    /// dokument körts mer än en gång.
+    public var spridning: Double?
     public var tänkte: Bool
 
     public var id: String { modell.id }
@@ -73,9 +77,19 @@ public enum Prestanda {
                 minneGB: lokal ? mät.compactMap(\.minneGB).max() : nil,
                 kostnadPerKörning: Vågen.medel(mät.compactMap(\.kostnadUSD)),
                 tokensUt: Spann(mät.compactMap(\.tokensUt).map(Double.init)),
+                spridning: spridning(klara),
                 tänkte: mät.contains { $0.tänkte == true })
         }
         .sorted { ($0.total?.median ?? .infinity) < ($1.total?.median ?? .infinity) }
+    }
+
+    /// Spridningen räknas per dokument, eftersom olika långa dokument
+    /// naturligt tar olika lång tid.
+    static func spridning(_ klara: [Körning]) -> Double? {
+        let perDokument = Dictionary(grouping: klara, by: \.dokumentID).values.compactMap { k in
+            Spann(k.compactMap { $0.mätning?.totalSek })?.spridning
+        }
+        return Spann(perDokument)?.median
     }
 
     /// Mediantiden per dokument och modell, ordnad efter dokumentets längd.

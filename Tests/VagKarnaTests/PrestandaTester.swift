@@ -134,3 +134,31 @@ struct PrestandaTester {
         #expect(Vågen.väg(prov, ollamaAdress: lokalAdress, datornsMinneGB: 48).first?.modell == lokal)
     }
 }
+
+@Suite("Spridning per dokument")
+struct SpridningTester {
+    @Test("Olika långa dokument ger ingen spridning, upprepningar av samma dokument gör det")
+    func spridningPerDokument() {
+        let m = ModellRef(leverantör: .ollama, modell: "liten")
+        let kort = Dokument(namn: "kort", text: "a")
+        let lång = Dokument(namn: "lång", text: String(repeating: "a", count: 1000))
+        var prov = Prov(namn: "p", uppdrag: "u")
+        prov.dokument = [kort, lång]
+        prov.modeller = [m]
+        func körning(_ d: Dokument, _ sek: Double) -> Körning {
+            var k = Körning(dokumentID: d.id, modell: m)
+            k.läge = .klar
+            k.mätning = Mätning(totalSek: sek)
+            return k
+        }
+        prov.körningar = [körning(kort, 2), körning(lång, 60)]
+        let enGång = Prestanda.sammanställ(prov, ollamaAdress: URL(string: "http://127.0.0.1:11434")!)
+        #expect(enGång[0].spridning == nil)
+
+        prov.körningar += [körning(kort, 3), körning(lång, 66)]
+        let tvåGånger = Prestanda.sammanställ(prov, ollamaAdress: URL(string: "http://127.0.0.1:11434")!)
+        // Kort: (3-2)/2,5 = 40 %. Lång: (66-60)/63 ≈ 9,5 %. Medianen av två är snittet.
+        let s = tvåGånger[0].spridning!
+        #expect(abs(s - (40 + 600.0 / 63) / 2) < 0.01)
+    }
+}

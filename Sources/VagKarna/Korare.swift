@@ -17,6 +17,8 @@ public struct Inställningar: Codable, Hashable, Sendable {
     public var upprepningar: Int
     /// Om modeller på datorn ska tänka före svaret.
     public var tänkandePåDatorn: Tänkande
+    /// Töm Ollamas minne före varje ny modell på datorn, för en rättvis kallstart.
+    public var tömMinnetFöreModell: Bool
 
     public enum Tänkande: String, Codable, CaseIterable, Sendable {
         case av, på, modellensVal
@@ -41,7 +43,7 @@ public struct Inställningar: Codable, Hashable, Sendable {
     public init(ollamaAdress: URL = Leverantör.ollama.standardadress, maxTokens: Int = 8_192,
                 störstaFönster: Int = 65_536, egnaPriser: [String: Pris] = [:],
                 samtalsmodell: ModellRef? = nil, systemtext: String = Prompt.analys,
-                upprepningar: Int = 1, tänkandePåDatorn: Tänkande = .av) {
+                upprepningar: Int = 1, tänkandePåDatorn: Tänkande = .av, tömMinnetFöreModell: Bool = true) {
         self.ollamaAdress = ollamaAdress
         self.maxTokens = maxTokens
         self.störstaFönster = störstaFönster
@@ -50,6 +52,7 @@ public struct Inställningar: Codable, Hashable, Sendable {
         self.systemtext = systemtext
         self.upprepningar = upprepningar
         self.tänkandePåDatorn = tänkandePåDatorn
+        self.tömMinnetFöreModell = tömMinnetFöreModell
     }
 
     public init(from decoder: Decoder) throws {
@@ -63,6 +66,7 @@ public struct Inställningar: Codable, Hashable, Sendable {
         systemtext = try c.decodeIfPresent(String.self, forKey: .systemtext) ?? s.systemtext
         upprepningar = try c.decodeIfPresent(Int.self, forKey: .upprepningar) ?? s.upprepningar
         tänkandePåDatorn = try c.decodeIfPresent(Tänkande.self, forKey: .tänkandePåDatorn) ?? s.tänkandePåDatorn
+        tömMinnetFöreModell = try c.decodeIfPresent(Bool.self, forKey: .tömMinnetFöreModell) ?? s.tömMinnetFöreModell
     }
 }
 
@@ -100,6 +104,15 @@ public struct Körare: Sendable {
             f.tänk = inställningar.tänkandePåDatorn.ollamaVärde
         }
         return f
+    }
+
+    /// Körs före ett steg. När en ny modell på datorn tar vid töms Ollamas
+    /// minne, så att modellen inte trängs med den förra.
+    public func förbered(_ steg: Körsteg, efter föregående: Körsteg?) async {
+        guard inställningar.tömMinnetFöreModell, !steg.spärrad,
+              steg.modell.körsLokalt(ollamaAdress: inställningar.ollamaAdress),
+              föregående?.modell != steg.modell else { return }
+        await OllamaKlient(bas: inställningar.ollamaAdress).töm()
     }
 
     /// Kör ett steg. `påväg` får svaret så långt det kommit, några gånger i sekunden.
