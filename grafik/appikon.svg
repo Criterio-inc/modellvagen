@@ -1,20 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Modellvågen: en balansvåg. Benvit våg på grön platta, orange vridpunkt. -->
+  <!-- Modellvågen: tre modeller som staplar, en kurva som väger dem och en orange punkt där valet landar. -->
+  <defs>
+    <clipPath id="mittstapel"><rect x="419" y="234" width="186" height="624" rx="46"/></clipPath>
+  </defs>
   <rect width="1024" height="1024" fill="#3B7257"/>
-  <g fill="none" stroke="#F5F1E6" stroke-linecap="round" stroke-linejoin="round">
-    <!-- stolpe och balk -->
-    <path d="M512 262 L512 826" stroke-width="88"/>
-    <path d="M230 304 L794 304" stroke-width="76"/>
-    <!-- upphängningar -->
-    <path d="M230 304 L230 560 M794 304 L794 560" stroke-width="52"/>
-  </g>
   <g fill="#F5F1E6">
-    <!-- vågskålar -->
-    <path d="M80 566 A150 150 0 0 0 380 566 Z"/>
-    <path d="M644 566 A150 150 0 0 0 944 566 Z"/>
-    <!-- fot -->
-    <rect x="336" y="804" width="352" height="92" rx="46"/>
+    <rect x="175" y="662" width="186" height="196" rx="46"/>
+    <rect x="419" y="234" width="186" height="624" rx="46"/>
+    <rect x="663" y="454" width="186" height="404" rx="46"/>
   </g>
-  <!-- vridpunkten -->
-  <circle cx="512" cy="232" r="46" fill="#CC5A3E"/>
+  <!-- kurvan: benvit på plattan, grön där den går över den höga stapeln -->
+  <path d="M92 600 C420 596 596 318 932 300" fill="none" stroke="#F5F1E6" stroke-width="40" stroke-linecap="round"/>
+  <path d="M92 600 C420 596 596 318 932 300" fill="none" stroke="#3B7257" stroke-width="22" stroke-linecap="round" clip-path="url(#mittstapel)"/>
+  <circle cx="583" cy="414" r="44" fill="#CC5A3E"/>
 </svg>

@@ -12,22 +12,41 @@ den landade som den gjorde.
 Modellerna kan ligga i molnet eller köras på din egen dator. Ett dokument som
 du märker som känsligt skickas aldrig till molnet.
 
-> Version 0.1 är under uppbyggnad.
-
 ## Det här gör appen
 
 - Läser PDF, Word, RTF, OpenDocument-text, Markdown och vanlig text.
 - Frågar Claude (Anthropic), OpenAI, Google Gemini, Mistral och OpenRouter med
   din egen API-nyckel, och modeller som körs på datorn via
   [Ollama](https://ollama.com).
-- Mäter total tid, tid till första ordet, tokens in och ut, tokens per sekund,
-  högsta minnet för modeller på datorn, och kostnaden när priset är känt.
+- Mäter total tid, tid till första ordet, tokens in och ut, hur snabbt svaret
+  skrivs, högsta minnet för modeller på datorn, och kostnaden när priset är
+  känt.
+- Har en egen flik för prestanda, med upprepade körningar och inbyggda
+  provtexter i tre längder.
 - Låter dig betygsätta träffsäkerhet, språk och struktur, och notera påhittade
   uppgifter. I fliken Granska blint ser du svaren som Svar A, B och C.
 - Väger modellerna mot varandra efter säkerhet, kvalitet, språk, tid,
   tillgänglighet och kostnad, med reglage för hur mycket varje del ska väga.
 - Har ett samtal där du kan ställa frågor om resultaten till en modell du
   väljer.
+
+## Prestanda
+
+Fliken Prestanda jämför bara fart och resurser, utan betyg och säkerhet. Kör
+varje dokument en, tre eller fem gånger så ser du medianen, den kortaste och
+den längsta tiden och hur mycket körningarna skiljer sig åt. För modeller på
+datorn mäter appen också hur snabbt dokumentet läses in, hur lång tid det tar
+att ladda modellen och hur mycket minne den tar.
+
+De inbyggda provtexterna är 2 000, 20 000 och 80 000 tecken långa och visar
+hur tiden växer med dokumentets längd. Det är påhittade föreningsprotokoll, så
+de kan skickas till vilken modell som helst.
+
+Mellan modellerna tömmer appen Ollamas minne. Varje modell börjar då från en
+kallstart och delar inte minnet med den förra. Tänkande är avstängt för
+modeller på datorn från början, eftersom det annars tar det mesta av
+svarstiden. Båda går att ändra i inställningarna. I fliken Väg finns också
+profilen Prestanda, som bara räknar tid, tillgänglighet och kostnad.
 
 ## Känsliga dokument
 
@@ -53,8 +72,10 @@ med, oavsett vilken modell du pratar med.
 
 ## Kom igång
 
-1. Hämta den senaste versionen under Releases, öppna skivavbilden och dra
-   Modellvågen till Program. Du kan också bygga appen själv, se nedan.
+1. Hämta skivavbilden under
+   [Releases](https://github.com/Criterio-inc/modellvagen/releases/latest),
+   öppna den och dra Modellvågen till Program. Du kan också bygga appen
+   själv, se nedan.
 2. För modeller på datorn: installera Ollama och hämta en modell med
    `ollama pull <modell>`. På en Mac med 48 GB minne gav `gemma4:26b` bäst
    svensk dokumentanalys i våra prov. Med mindre minne är `gemma4:12b` ett

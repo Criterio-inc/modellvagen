@@ -123,8 +123,8 @@ struct KorareTester {
     @Test("Körningen spärrar ett känsligt dokument även om planen missat det")
     func spärrIgen() async {
         let körare = Körare(inställningar: Inställningar(), nyckel: { _ in "falsk" })
-        let steg = Körsteg(dokument: känsligt, modell: ModellRef(leverantör: .openai, modell: "gpt-5"), spärrad: false)
-        let k = await körare.kör(steg, uppdrag: "Sammanfatta")
+        let steg = Körsteg(dokument: känsligt, modell: ModellRef(leverantör: .openai, modell: "gpt-5"), fråga: Fråga(text: "Sammanfatta"), spärrad: false)
+        let k = await körare.kör(steg)
         #expect(k.läge == .spärrad)
         #expect(k.svar.isEmpty)
     }
@@ -133,8 +133,8 @@ struct KorareTester {
     func fönster() {
         let körare = Körare(inställningar: Inställningar(störstaFönster: 32_768))
         let dok = Dokument(namn: "D", text: String(repeating: "a", count: 200_000))
-        let lokal = körare.förfrågan(Körsteg(dokument: dok, modell: ModellRef(leverantör: .ollama, modell: "x"), spärrad: false), uppdrag: "U")
-        let moln = körare.förfrågan(Körsteg(dokument: dok, modell: ModellRef(leverantör: .mistral, modell: "x"), spärrad: false), uppdrag: "U")
+        let lokal = körare.förfrågan(Körsteg(dokument: dok, modell: ModellRef(leverantör: .ollama, modell: "x"), fråga: Fråga(text: "U"), spärrad: false))
+        let moln = körare.förfrågan(Körsteg(dokument: dok, modell: ModellRef(leverantör: .mistral, modell: "x"), fråga: Fråga(text: "U"), spärrad: false))
         #expect(lokal.fönster == 32_768)
         #expect(moln.fönster == nil)
         #expect(lokal.meddelanden[0].text.hasSuffix("Uppdrag: U"))

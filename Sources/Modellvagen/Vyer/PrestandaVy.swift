@@ -153,7 +153,7 @@ private struct Tabell: View {
                             Platsbricka(plats: r.plats).gridColumnAlignment(.leading)
                             tal(Tal.sek(r.total?.median))
                             tal(r.total.map { "\(Format.sekunder($0.min))–\(Format.sekunder($0.max))" } ?? "–")
-                            tal(Tal.procent(r.total?.spridning))
+                            tal(Tal.procent(r.spridning))
                             tal(Tal.sek(r.förstaOrd?.median))
                             tal(Tal.fart(r.skrivfart?.median) + (r.tänkte ? " *" : ""))
                             tal(Tal.fart(r.inläsningsfart?.median))

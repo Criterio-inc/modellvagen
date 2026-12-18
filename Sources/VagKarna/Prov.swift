@@ -136,13 +136,20 @@ public struct Körning: Codable, Hashable, Identifiable, Sendable {
     public var tid: Date
     /// Vilken gång i ordningen, när varje körning upprepas. nil är första gången.
     public var omgång: Int?
+    /// Frågan svaret gäller. Äldre prov utan frågor får sin första fråga när
+    /// de läses in.
+    public var frågaID: UUID?
+    /// Frågan som den löd när den skickades, ifall den ändrats sedan.
+    public var frågetext: String?
 
-    public init(id: UUID = UUID(), dokumentID: UUID, modell: ModellRef, läge: Körningsläge = .väntar,
+    public init(id: UUID = UUID(), dokumentID: UUID, modell: ModellRef, frågaID: UUID? = nil,
+                läge: Körningsläge = .väntar,
                 svar: String = "", fel: String? = nil, anmärkning: String? = nil, mätning: Mätning? = nil,
                 bedömning: Bedömning = Bedömning(), tid: Date = .now) {
         self.id = id
         self.dokumentID = dokumentID
         self.modell = modell
+        self.frågaID = frågaID
         self.läge = läge
         self.svar = svar
         self.fel = fel
@@ -250,11 +257,23 @@ public struct Samtalsrad: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// Ett prov: ett uppdrag, några dokument och de modeller som ska jämföras.
+/// En fråga eller ett uppdrag som varje modell får tillsammans med varje dokument.
+public struct Fråga: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var text: String
+
+    public init(id: UUID = UUID(), text: String) {
+        self.id = id
+        self.text = text
+    }
+}
+
+/// Ett prov: några frågor, några dokument och de modeller som ska jämföras.
+/// Varje modell svarar på varje fråga om varje dokument, i ett eget anrop.
 public struct Prov: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var namn: String
-    public var uppdrag: String
+    public var frågor: [Fråga]
     public var skapad: Date
     public var dokument: [Dokument]
     public var modeller: [ModellRef]
@@ -262,12 +281,13 @@ public struct Prov: Codable, Hashable, Identifiable, Sendable {
     public var vikter: Vikter
     public var samtal: [Samtalsrad]
 
-    public init(id: UUID = UUID(), namn: String, uppdrag: String = Prov.standarduppdrag, skapad: Date = .now,
+    public init(id: UUID = UUID(), namn: String, frågor: [Fråga] = [Fråga(text: Prov.standarduppdrag)],
+                skapad: Date = .now,
                 dokument: [Dokument] = [], modeller: [ModellRef] = [], körningar: [Körning] = [],
                 vikter: Vikter = Vikter(), samtal: [Samtalsrad] = []) {
         self.id = id
         self.namn = namn
-        self.uppdrag = uppdrag
+        self.frågor = frågor.isEmpty ? [Fråga(text: Prov.standarduppdrag)] : frågor
         self.skapad = skapad
         self.dokument = dokument
         self.modeller = modeller
@@ -276,17 +296,56 @@ public struct Prov: Codable, Hashable, Identifiable, Sendable {
         self.samtal = samtal
     }
 
-    public static let standarduppdrag = "Sammanfatta dokumentet. Lista beslut, ansvariga och datum, och peka ut alla personuppgifter."
-
-    public func dokument(_ id: UUID) -> Dokument? { dokument.first { $0.id == id } }
-
-    /// Den senaste körningen för ett dokument och en modell.
-    public func körning(dokument: UUID, modell: ModellRef) -> Körning? {
-        körningar.last { $0.dokumentID == dokument && $0.modell == modell }
+    /// Ett prov med en enda fråga.
+    public init(id: UUID = UUID(), namn: String, uppdrag: String, dokument: [Dokument] = [],
+                modeller: [ModellRef] = [], körningar: [Körning] = []) {
+        let fråga = Fråga(text: uppdrag)
+        self.init(id: id, namn: namn, frågor: [fråga], dokument: dokument, modeller: modeller,
+                  körningar: körningar.map { var k = $0; k.frågaID = k.frågaID ?? fråga.id; return k })
     }
 
+    public static let standarduppdrag = "Sammanfatta dokumentet. Lista beslut, ansvariga och datum, och peka ut alla personuppgifter."
+
+    private enum ÄldreNycklar: String, CodingKey { case uppdrag }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        namn = try c.decode(String.self, forKey: .namn)
+        skapad = try c.decode(Date.self, forKey: .skapad)
+        dokument = try c.decode([Dokument].self, forKey: .dokument)
+        modeller = try c.decode([ModellRef].self, forKey: .modeller)
+        körningar = try c.decode([Körning].self, forKey: .körningar)
+        vikter = try c.decode(Vikter.self, forKey: .vikter)
+        samtal = try c.decodeIfPresent([Samtalsrad].self, forKey: .samtal) ?? []
+        // Prov från före frågorna hade ett enda uppdrag. Det blir fråga 1, och
+        // alla svar som fanns hör till den.
+        if let f = try c.decodeIfPresent([Fråga].self, forKey: .frågor), !f.isEmpty {
+            frågor = f
+        } else {
+            let äldre = try decoder.container(keyedBy: ÄldreNycklar.self)
+            frågor = [Fråga(text: try äldre.decodeIfPresent(String.self, forKey: .uppdrag) ?? Prov.standarduppdrag)]
+        }
+        let första = frågor[0].id
+        for i in körningar.indices where körningar[i].frågaID == nil { körningar[i].frågaID = första }
+    }
+
+    public func dokument(_ id: UUID) -> Dokument? { dokument.first { $0.id == id } }
+    public func fråga(_ id: UUID?) -> Fråga? { frågor.first { $0.id == id } }
+
+    /// Frågans nummer, från 1.
+    public func nummer(_ fråga: UUID?) -> Int? { frågor.firstIndex { $0.id == fråga }.map { $0 + 1 } }
+
+    /// Frågan en körning hör till. En körning utan fråga hör till den första.
+    public func frågaID(för k: Körning) -> UUID? { k.frågaID ?? frågor.first?.id }
+
+    /// Den senaste körningen för ett dokument, en modell och en fråga.
+    public func körning(dokument: UUID, modell: ModellRef, fråga: UUID) -> Körning? {
+        körningar.last { $0.dokumentID == dokument && $0.modell == modell && frågaID(för: $0) == fråga }
+    }
+
+    /// Den senaste körningen för varje dokument och fråga.
     public func körningar(för modell: ModellRef) -> [Körning] {
-        let senaste = dokument.compactMap { körning(dokument: $0.id, modell: modell) }
-        return senaste
+        dokument.flatMap { d in frågor.compactMap { körning(dokument: d.id, modell: modell, fråga: $0.id) } }
     }
 }

@@ -11,8 +11,8 @@ struct LiveProv {
         let modell = ProcessInfo.processInfo.environment["MODELLVAGEN_LIVE_MODELL"] ?? "gemma4:12b"
         let körare = Körare(inställningar: Inställningar(maxTokens: 300))
         let dok = Dokument(namn: "Mötesanteckning", text: "Styrgruppen beslutade den 3 mars att införa en ny e-tjänst. Eva ansvarar för upphandlingen, som ska vara klar i juni.")
-        let steg = Körsteg(dokument: dok, modell: ModellRef(leverantör: .ollama, modell: modell), spärrad: false)
-        let k = await körare.kör(steg, uppdrag: "Lista beslut, ansvariga och datum i en kort punktlista.")
+        let steg = Körsteg(dokument: dok, modell: ModellRef(leverantör: .ollama, modell: modell), fråga: Fråga(text: "Lista beslut, ansvariga och datum i en kort punktlista."), spärrad: false)
+        let k = await körare.kör(steg)
         print("LÄGE:", k.läge, "FEL:", k.fel ?? "-", "ANM:", k.anmärkning ?? "-")
         print("MÄTNING:", k.mätning.map(Samtalsunderlag.mätrad) ?? "-")
         print("SVAR:", k.svar)

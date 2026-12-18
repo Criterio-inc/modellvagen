@@ -33,7 +33,7 @@ private struct Reglage: View {
         VStack(alignment: .leading, spacing: Tema.a5) {
             VStack(alignment: .leading, spacing: Tema.a2) {
                 Gruppnamn(text: "Färdiga profiler")
-                HStack(spacing: Tema.a2) {
+                FlödesLayout(mellanrum: Tema.a2) {
                     ForEach(Self.profiler, id: \.namn) { profil in
                         let vald = samma(profil.vikter)
                         Button(profil.namn) {

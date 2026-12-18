@@ -163,7 +163,7 @@ private struct FlödesRad: View {
     }
 }
 
-private struct FlödesLayout: Layout {
+struct FlödesLayout: Layout {
     var mellanrum: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

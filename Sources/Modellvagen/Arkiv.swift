@@ -1,10 +1,21 @@
 import SwiftUI
 import VagKarna
 
-/// En ruta i resultatet: ett dokument och en modell.
+/// En ruta i resultatet: ett dokument, en fråga och en modell.
 struct Cellval: Hashable {
     var dokument: UUID
+    var fråga: UUID
     var modell: ModellRef
+
+    init(dokument: UUID, fråga: UUID, modell: ModellRef) {
+        self.dokument = dokument
+        self.fråga = fråga
+        self.modell = modell
+    }
+
+    init(_ steg: Körsteg) { self.init(dokument: steg.dokument.id, fråga: steg.fråga.id, modell: steg.modell) }
+
+    func gäller(_ steg: Körsteg) -> Bool { self == Cellval(steg) }
 }
 
 /// Läget medan ett prov körs.
@@ -73,7 +84,9 @@ final class Arkiv {
     // MARK: Prov
 
     func nyttProv() {
-        let p = Prov(namn: "Prov \(prov.count + 1)", uppdrag: valt?.uppdrag ?? Prov.standarduppdrag,
+        // Frågorna och modellerna följer med, men inte dokumenten eller svaren.
+        let frågor = (valt?.frågor ?? []).map { Fråga(text: $0.text) }
+        let p = Prov(namn: "Prov \(prov.count + 1)", frågor: frågor,
                      modeller: valt?.modeller ?? [], vikter: valt?.vikter ?? Vikter())
         prov.insert(p, at: 0)
         spara(p)
@@ -127,6 +140,40 @@ final class Arkiv {
         }
     }
 
+    // MARK: Frågor
+
+    /// Lägger till en tom fråga sist och ger dess id, så att den kan få fokus.
+    @discardableResult
+    func läggTillFråga(_ text: String = "") -> UUID {
+        let f = Fråga(text: text)
+        ändra { $0.frågor.append(f) }
+        return f.id
+    }
+
+    func ändraFråga(_ id: UUID, _ text: String) {
+        ändra { p in
+            guard let i = p.frågor.firstIndex(where: { $0.id == id }) else { return }
+            p.frågor[i].text = text
+        }
+    }
+
+    /// Tar bort en fråga och alla svar på den. Den sista frågan blir kvar.
+    func taBortFråga(_ id: UUID) {
+        ändra { p in
+            guard p.frågor.count > 1 else { return }
+            let första = p.frågor.first?.id
+            p.körningar.removeAll { ($0.frågaID ?? första) == id }
+            p.frågor.removeAll { $0.id == id }
+        }
+        if valdCell?.fråga == id { valdCell = nil }
+    }
+
+    /// Antal svar som finns på en fråga.
+    func svar(på fråga: UUID) -> Int {
+        guard let p = valt else { return 0 }
+        return p.körningar.filter { p.frågaID(för: $0) == fråga && $0.läge == .klar }.count
+    }
+
     // MARK: Modeller
 
     func läggTill(_ m: ModellRef) {
@@ -143,20 +190,18 @@ final class Arkiv {
 
     // MARK: Körning
 
-    /// Kör provet, eller bara en del av det. Tidigare svar och betyg för de
-    /// par som körs ersätts.
-    func kör(modeller: Set<ModellRef>? = nil, dokument: Set<UUID>? = nil) {
+    /// Kör provet, eller bara en del av det. Tidigare svar och betyg för det
+    /// som körs ersätts. Tomma frågor hoppas över.
+    func kör(modeller: Set<ModellRef>? = nil, dokument: Set<UUID>? = nil, frågor: Set<UUID>? = nil) {
         guard !körs, let p = valt else { return }
-        let steg = Körningsplan.steg(för: p, ollamaAdress: inställningar.ollamaAdress,
-                                     upprepningar: inställningar.upprepningar, bara: modeller, baraDokument: dokument)
+        let steg = Self.steg(för: p, inställningar, modeller: modeller, dokument: dokument, frågor: frågor)
         guard !steg.isEmpty else {
-            meddelande = "Lägg till minst ett dokument och en modell först."
+            meddelande = "Lägg till minst ett dokument, en fråga och en modell först."
             return
         }
-        ändra { $0.rensa(dokument: Set(steg.map(\.dokument.id)), modeller: Set(steg.map(\.modell))) }
+        ändra { $0.rensa(steg) }
         valdCell = nil
         let körare = Körare(inställningar: inställningar)
-        let uppdrag = p.uppdrag
         let provID = p.id
         status = Körstatus(steg: steg, index: 0)
 
@@ -170,7 +215,7 @@ final class Arkiv {
                 await körare.förbered(s, efter: i > 0 ? steg[i - 1] : nil)
                 self.status?.förbereder = false
                 let stegID = self.status?.stegID
-                let k = await körare.kör(s, uppdrag: uppdrag) { [weak self] text in
+                let k = await körare.kör(s) { [weak self] text in
                     Task { @MainActor in
                         if self?.status?.stegID == stegID { self?.status?.text = text }
                     }
@@ -184,6 +229,15 @@ final class Arkiv {
     }
 
     func avbryt() { körUppgift?.cancel() }
+
+    /// Stegen en körning skulle ta, utan frågor som saknar text.
+    static func steg(för p: Prov, _ inst: Inställningar, modeller: Set<ModellRef>? = nil,
+                     dokument: Set<UUID>? = nil, frågor: Set<UUID>? = nil) -> [Körsteg] {
+        let ifyllda = Set(p.frågor.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.id))
+        return Körningsplan.steg(för: p, ollamaAdress: inst.ollamaAdress, upprepningar: inst.upprepningar,
+                                 bara: modeller, baraDokument: dokument,
+                                 baraFrågor: frågor.map { $0.intersection(ifyllda) } ?? ifyllda)
+    }
 
     private func lägg(_ k: Körning, i provID: UUID) {
         guard let i = prov.firstIndex(where: { $0.id == provID }) else { return }

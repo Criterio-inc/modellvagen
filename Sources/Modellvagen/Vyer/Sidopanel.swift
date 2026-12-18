@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VagKarna
 
-/// Vänsterspalten: provet, uppdraget, dokumenten, modellerna och Kör-knappen.
+/// Vänsterspalten: provet, dokumenten, frågorna, modellerna och Kör-knappen.
 struct Sidopanel: View {
     @Environment(Arkiv.self) private var arkiv
     @State private var tarEmot = false
@@ -15,8 +15,8 @@ struct Sidopanel: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: Tema.a5) {
-                    uppdrag
                     dokument
+                    Frågelista()
                     modeller
                 }
                 .padding(Tema.a3)
@@ -77,22 +77,6 @@ struct Sidopanel: View {
         }
     }
 
-    private var uppdrag: some View {
-        VStack(alignment: .leading, spacing: Tema.a2) {
-            Gruppnamn(text: "Uppdrag till modellerna")
-            TextField("Vad ska modellerna göra med dokumenten?",
-                      text: Binding(get: { arkiv.valt?.uppdrag ?? "" }, set: { v in arkiv.ändra { $0.uppdrag = v } }),
-                      axis: .vertical)
-                .lineLimit(3...7)
-                .textFieldStyle(.plain)
-                .font(Tema.sm)
-                .padding(Tema.a2)
-                .background(Tema.yta, in: .rect(cornerRadius: Tema.radieMd))
-                .overlay(RoundedRectangle(cornerRadius: Tema.radieMd).strokeBorder(Tema.kant))
-                .disabled(arkiv.körs)
-        }
-    }
-
     private var dokument: some View {
         VStack(alignment: .leading, spacing: Tema.a2) {
             HStack {
@@ -145,7 +129,8 @@ struct Sidopanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: Double(s.index), total: Double(s.steg.count))
                     Text(s.förbereder ? "Tömmer minnet före \(s.nuvarande.modell.namn) …"
-                                      : "\(s.nuvarande.modell.namn) läser \(s.nuvarande.dokument.namn)")
+                                      : "\(s.nuvarande.modell.namn) läser \(s.nuvarande.dokument.namn)"
+                                        + ((arkiv.valt?.frågor.count ?? 1) > 1 ? ", fråga \(arkiv.valt?.nummer(s.nuvarande.fråga.id) ?? 1)" : ""))
                         .font(Tema.xs)
                         .foregroundStyle(Tema.textDämpad)
                         .lineLimit(1)
@@ -162,7 +147,7 @@ struct Sidopanel: View {
                     Label("Kör provet", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.primär(.stor))
-                .disabled((arkiv.valt?.dokument.isEmpty ?? true) || (arkiv.valt?.modeller.isEmpty ?? true))
+                .disabled(arkiv.valt.map { Arkiv.steg(för: $0, arkiv.inställningar).isEmpty } ?? true)
                 Text(körtext)
                     .font(Tema.xs)
                     .foregroundStyle(Tema.textSvag)
@@ -173,9 +158,12 @@ struct Sidopanel: View {
     private var körtext: String {
         guard let p = arkiv.valt else { return "" }
         let n = arkiv.inställningar.upprepningar
-        let steg = Körningsplan.steg(för: p, ollamaAdress: arkiv.inställningar.ollamaAdress, upprepningar: n)
+        let steg = Arkiv.steg(för: p, arkiv.inställningar)
         let spärrade = steg.filter(\.spärrad).count
-        var t = n > 1 ? "\(steg.count - spärrade) körningar, varje dokument \(n) gånger." : "\(steg.count - spärrade) körningar."
+        let frågor = Set(steg.map(\.fråga.id)).count
+        var t = "\(steg.count - spärrade) körningar"
+        if frågor > 1 { t += ", \(frågor) frågor" }
+        t += n > 1 ? ", varje \(frågor > 1 ? "fråga" : "dokument") \(n) gånger." : "."
         if spärrade > 0 { t += " \(spärrade) spärras av molnspärren." }
         return t
     }

@@ -18,7 +18,9 @@ xcrun notarytool history --keychain-profile "$PROFIL" >/dev/null 2>&1 ||
 
 MODELLVAGEN_RELEASE=1 scripts/bygg-app.sh
 APP="dist/Modellvagen.app"
-codesign -dv "$APP" 2>&1 | grep -q "Developer ID Application" ||
+# -dvv behövs för att signaturens utfärdare ska skrivas ut.
+SIGNATUR="$(codesign -dvv "$APP" 2>&1 || true)"
+[[ "$SIGNATUR" == *"Authority=Developer ID Application"* ]] ||
     fel "Appen är inte signerad med Developer ID och kan inte notariseras."
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"

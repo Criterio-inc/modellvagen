@@ -40,6 +40,10 @@ public struct Prestandarad: Identifiable, Hashable, Sendable {
     public var minneGB: Double?
     public var kostnadPerKörning: Double?
     public var tokensUt: Spann?
+    /// Hur mycket upprepade körningar av samma dokument skiljer sig åt, i
+    /// procent av medianen. Medianen över dokumenten. Saknas när inget
+    /// dokument körts mer än en gång.
+    public var spridning: Double?
     public var tänkte: Bool
 
     public var id: String { modell.id }
@@ -73,9 +77,19 @@ public enum Prestanda {
                 minneGB: lokal ? mät.compactMap(\.minneGB).max() : nil,
                 kostnadPerKörning: Vågen.medel(mät.compactMap(\.kostnadUSD)),
                 tokensUt: Spann(mät.compactMap(\.tokensUt).map(Double.init)),
+                spridning: spridning(klara, i: prov),
                 tänkte: mät.contains { $0.tänkte == true })
         }
         .sorted { ($0.total?.median ?? .infinity) < ($1.total?.median ?? .infinity) }
+    }
+
+    /// Spridningen räknas per dokument och fråga, eftersom olika långa
+    /// dokument och olika frågor naturligt tar olika lång tid.
+    static func spridning(_ klara: [Körning], i prov: Prov) -> Double? {
+        let perDokument = Dictionary(grouping: klara, by: { "\($0.dokumentID)#\(prov.frågaID(för: $0)?.uuidString ?? "")" }).values.compactMap { k in
+            Spann(k.compactMap { $0.mätning?.totalSek })?.spridning
+        }
+        return Spann(perDokument)?.median
     }
 
     /// Mediantiden per dokument och modell, ordnad efter dokumentets längd.
@@ -97,11 +111,16 @@ extension Prov {
     /// Alla körningar för en modell, också upprepningarna.
     public func allaKörningar(för modell: ModellRef) -> [Körning] {
         let finns = Set(dokument.map(\.id))
-        return körningar.filter { $0.modell == modell && finns.contains($0.dokumentID) }
+        let frågorna = Set(frågor.map(\.id))
+        return körningar.filter { k in
+            k.modell == modell && finns.contains(k.dokumentID) && frågaID(för: k).map(frågorna.contains) == true
+        }
     }
 
-    /// Tar bort tidigare körningar för de par som ska köras om.
-    public mutating func rensa(dokument: Set<UUID>, modeller: Set<ModellRef>) {
-        körningar.removeAll { dokument.contains($0.dokumentID) && modeller.contains($0.modell) }
+    /// Tar bort tidigare körningar för de steg som ska köras om.
+    public mutating func rensa(_ steg: [Körsteg]) {
+        let par = Set(steg.map { "\($0.dokument.id)#\($0.modell.id)#\($0.fråga.id)" })
+        let första = frågor.first?.id
+        körningar.removeAll { k in par.contains("\(k.dokumentID)#\(k.modell.id)#\((k.frågaID ?? första)?.uuidString ?? "")") }
     }
 }
