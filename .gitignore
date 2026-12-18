@@ -1,5 +1,6 @@
 # Arbetsanteckningar och skisser stannar på datorn.
 /docs/
+/analys/
 .build/
 .swiftpm/
 dist/
