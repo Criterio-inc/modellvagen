@@ -72,8 +72,10 @@ med, oavsett vilken modell du pratar med.
 
 ## Kom igång
 
-1. Bygg appen själv enligt nedan, eller hämta skivavbilden under Releases när
-   en version är släppt och dra Modellvågen till Program.
+1. Hämta skivavbilden under
+   [Releases](https://github.com/Criterio-inc/modellvagen/releases/latest),
+   öppna den och dra Modellvågen till Program. Du kan också bygga appen
+   själv, se nedan.
 2. För modeller på datorn: installera Ollama och hämta en modell med
    `ollama pull <modell>`. På en Mac med 48 GB minne gav `gemma4:26b` bäst
    svensk dokumentanalys i våra prov. Med mindre minne är `gemma4:12b` ett
