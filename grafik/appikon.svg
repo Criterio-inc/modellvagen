@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Modellvågen: en balansvåg. Benvit våg på grön platta, orange vridpunkt. -->
+  <rect width="1024" height="1024" fill="#3B7257"/>
+  <g fill="none" stroke="#F5F1E6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- stolpe och balk -->
+    <path d="M512 262 L512 826" stroke-width="88"/>
+    <path d="M230 304 L794 304" stroke-width="76"/>
+    <!-- upphängningar -->
+    <path d="M230 304 L230 560 M794 304 L794 560" stroke-width="52"/>
+  </g>
+  <g fill="#F5F1E6">
+    <!-- vågskålar -->
+    <path d="M80 566 A150 150 0 0 0 380 566 Z"/>
+    <path d="M644 566 A150 150 0 0 0 944 566 Z"/>
+    <!-- fot -->
+    <rect x="336" y="804" width="352" height="92" rx="46"/>
+  </g>
+  <!-- vridpunkten -->
+  <circle cx="512" cy="232" r="46" fill="#CC5A3E"/>
+</svg>

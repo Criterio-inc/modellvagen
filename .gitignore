@@ -1,0 +1,9 @@
+# Arbetsanteckningar och skisser stannar på datorn.
+/docs/
+.build/
+.swiftpm/
+dist/
+*.dmg
+ikon-kontrollark.png
+.DS_Store
+*.xcodeproj/xcuserdata/

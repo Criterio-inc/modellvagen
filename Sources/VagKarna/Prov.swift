@@ -1,0 +1,274 @@
+import Foundation
+
+/// Ett inläst dokument. Texten sparas bara på datorn.
+public struct Dokument: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var namn: String
+    public var text: String
+    /// Ett känsligt dokument får bara läsas av modeller som körs på datorn.
+    public var känsligt: Bool
+    public var tillagd: Date
+
+    public init(id: UUID = UUID(), namn: String, text: String, känsligt: Bool = false, tillagd: Date = .now) {
+        self.id = id
+        self.namn = namn
+        self.text = text
+        self.känsligt = känsligt
+        self.tillagd = tillagd
+    }
+
+    public var tecken: Int { text.count }
+}
+
+public enum Påhittat: String, Codable, CaseIterable, Sendable {
+    case inget, lite, mycket
+
+    public var namn: String {
+        switch self {
+        case .inget: "Inget"
+        case .lite: "Lite"
+        case .mycket: "Mycket"
+        }
+    }
+}
+
+/// Användarens egen bedömning av ett svar. Betygen går från 1 till 5.
+public struct Bedömning: Codable, Hashable, Sendable {
+    public var träffsäkerhet: Int?
+    public var språk: Int?
+    public var struktur: Int?
+    public var påhittat: Påhittat?
+    public var anteckning: String
+
+    public init(träffsäkerhet: Int? = nil, språk: Int? = nil, struktur: Int? = nil,
+                påhittat: Påhittat? = nil, anteckning: String = "") {
+        self.träffsäkerhet = träffsäkerhet
+        self.språk = språk
+        self.struktur = struktur
+        self.påhittat = påhittat
+        self.anteckning = anteckning
+    }
+
+    public var ärBedömd: Bool { träffsäkerhet != nil || språk != nil || struktur != nil || påhittat != nil }
+
+    /// Snittet av de betyg som är satta, eller nil.
+    public var snitt: Double? {
+        let satta = [träffsäkerhet, språk, struktur].compactMap { $0 }
+        guard !satta.isEmpty else { return nil }
+        return Double(satta.reduce(0, +)) / Double(satta.count)
+    }
+}
+
+/// Det som mättes under en körning.
+public struct Mätning: Codable, Hashable, Sendable {
+    /// Från anropet till sista ordet.
+    public var totalSek: Double
+    /// Från anropet till första ordet i svaret (tänkande räknas inte).
+    public var förstaOrdSek: Double?
+    /// Tiden Ollama tog att läsa in modellen i minnet, när den inte redan låg där.
+    public var laddningSek: Double?
+    public var tokensIn: Int?
+    public var tokensUt: Int?
+    /// Sant när tjänsten inte angav tokens och de är uppskattade ur texten.
+    public var uppskattat: Bool
+    /// Högsta minnet modellen tog, bara för modeller på datorn.
+    public var minneGB: Double?
+    public var kostnadUSD: Double?
+    /// Kontextfönstret som användes på datorn.
+    public var fönster: Int?
+
+    public init(totalSek: Double, förstaOrdSek: Double? = nil, laddningSek: Double? = nil,
+                tokensIn: Int? = nil, tokensUt: Int? = nil, uppskattat: Bool = false,
+                minneGB: Double? = nil, kostnadUSD: Double? = nil, fönster: Int? = nil) {
+        self.totalSek = totalSek
+        self.förstaOrdSek = förstaOrdSek
+        self.laddningSek = laddningSek
+        self.tokensIn = tokensIn
+        self.tokensUt = tokensUt
+        self.uppskattat = uppskattat
+        self.minneGB = minneGB
+        self.kostnadUSD = kostnadUSD
+        self.fönster = fönster
+    }
+
+    /// Hur fort svaret skrevs, räknat från första ordet.
+    public var tokensPerSek: Double? {
+        guard let ut = tokensUt, ut > 0 else { return nil }
+        let skrivtid = totalSek - (förstaOrdSek ?? 0)
+        guard skrivtid > 0.05 else { return nil }
+        return Double(ut) / skrivtid
+    }
+}
+
+public enum Körningsläge: String, Codable, Sendable {
+    /// Ännu inte körd.
+    case väntar
+    case pågår
+    case klar
+    case fel
+    /// Dokumentet är känsligt och modellen körs inte på datorn.
+    case spärrad
+    /// Modellen avböjde att svara.
+    case avböjd
+    case avbruten
+}
+
+/// Ett svar från en modell på ett dokument.
+public struct Körning: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var dokumentID: UUID
+    public var modell: ModellRef
+    public var läge: Körningsläge
+    public var svar: String
+    public var fel: String?
+    public var mätning: Mätning?
+    public var bedömning: Bedömning
+    public var tid: Date
+
+    public init(id: UUID = UUID(), dokumentID: UUID, modell: ModellRef, läge: Körningsläge = .väntar,
+                svar: String = "", fel: String? = nil, mätning: Mätning? = nil,
+                bedömning: Bedömning = Bedömning(), tid: Date = .now) {
+        self.id = id
+        self.dokumentID = dokumentID
+        self.modell = modell
+        self.läge = läge
+        self.svar = svar
+        self.fel = fel
+        self.mätning = mätning
+        self.bedömning = bedömning
+        self.tid = tid
+    }
+}
+
+/// Hur tungt varje egenskap väger, 0–100.
+public struct Vikter: Codable, Hashable, Sendable {
+    public var säkerhet: Double
+    public var kvalitet: Double
+    public var språk: Double
+    public var tid: Double
+    public var tillgänglighet: Double
+    public var kostnad: Double
+    /// Gäller uppdraget känsliga dokument räknas bara modeller på datorn.
+    public var känsligtUppdrag: Bool
+
+    public init(säkerhet: Double = 90, kvalitet: Double = 80, språk: Double = 70, tid: Double = 45,
+                tillgänglighet: Double = 40, kostnad: Double = 20, känsligtUppdrag: Bool = false) {
+        self.säkerhet = säkerhet
+        self.kvalitet = kvalitet
+        self.språk = språk
+        self.tid = tid
+        self.tillgänglighet = tillgänglighet
+        self.kostnad = kostnad
+        self.känsligtUppdrag = känsligtUppdrag
+    }
+
+    public func vikt(för e: Egenskap) -> Double {
+        switch e {
+        case .säkerhet: säkerhet
+        case .kvalitet: kvalitet
+        case .språk: språk
+        case .tid: tid
+        case .tillgänglighet: tillgänglighet
+        case .kostnad: kostnad
+        }
+    }
+
+    public mutating func sätt(_ e: Egenskap, _ värde: Double) {
+        let v = min(100, max(0, värde))
+        switch e {
+        case .säkerhet: säkerhet = v
+        case .kvalitet: kvalitet = v
+        case .språk: språk = v
+        case .tid: tid = v
+        case .tillgänglighet: tillgänglighet = v
+        case .kostnad: kostnad = v
+        }
+    }
+}
+
+public enum Egenskap: String, Codable, CaseIterable, Identifiable, Sendable {
+    case säkerhet, kvalitet, språk, tid, tillgänglighet, kostnad
+
+    public var id: String { rawValue }
+
+    public var namn: String {
+        switch self {
+        case .säkerhet: "Säkerhet"
+        case .kvalitet: "Kvalitet"
+        case .språk: "Språk"
+        case .tid: "Tid"
+        case .tillgänglighet: "Tillgänglighet"
+        case .kostnad: "Kostnad"
+        }
+    }
+
+    public var förklaring: String {
+        switch self {
+        case .säkerhet: "var dokumentet behandlas"
+        case .kvalitet: "dina betyg"
+        case .språk: "dina betyg"
+        case .tid: "uppmätt"
+        case .tillgänglighet: "minne, nät, fel"
+        case .kostnad: "per körning"
+        }
+    }
+}
+
+public struct Samtalsrad: Codable, Hashable, Identifiable, Sendable {
+    public enum Roll: String, Codable, Sendable { case du, vågen }
+
+    public var id: UUID
+    public var roll: Roll
+    public var text: String
+    public var modell: ModellRef?
+    public var tid: Date
+
+    public init(id: UUID = UUID(), roll: Roll, text: String, modell: ModellRef? = nil, tid: Date = .now) {
+        self.id = id
+        self.roll = roll
+        self.text = text
+        self.modell = modell
+        self.tid = tid
+    }
+}
+
+/// Ett prov: ett uppdrag, några dokument och de modeller som ska jämföras.
+public struct Prov: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var namn: String
+    public var uppdrag: String
+    public var skapad: Date
+    public var dokument: [Dokument]
+    public var modeller: [ModellRef]
+    public var körningar: [Körning]
+    public var vikter: Vikter
+    public var samtal: [Samtalsrad]
+
+    public init(id: UUID = UUID(), namn: String, uppdrag: String = Prov.standarduppdrag, skapad: Date = .now,
+                dokument: [Dokument] = [], modeller: [ModellRef] = [], körningar: [Körning] = [],
+                vikter: Vikter = Vikter(), samtal: [Samtalsrad] = []) {
+        self.id = id
+        self.namn = namn
+        self.uppdrag = uppdrag
+        self.skapad = skapad
+        self.dokument = dokument
+        self.modeller = modeller
+        self.körningar = körningar
+        self.vikter = vikter
+        self.samtal = samtal
+    }
+
+    public static let standarduppdrag = "Sammanfatta dokumentet. Lista beslut, ansvariga och datum, och peka ut alla personuppgifter."
+
+    public func dokument(_ id: UUID) -> Dokument? { dokument.first { $0.id == id } }
+
+    /// Den senaste körningen för ett dokument och en modell.
+    public func körning(dokument: UUID, modell: ModellRef) -> Körning? {
+        körningar.last { $0.dokumentID == dokument && $0.modell == modell }
+    }
+
+    public func körningar(för modell: ModellRef) -> [Körning] {
+        let senaste = dokument.compactMap { körning(dokument: $0.id, modell: modell) }
+        return senaste
+    }
+}
