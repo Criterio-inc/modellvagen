@@ -22,7 +22,8 @@ public struct Vägning: Identifiable, Hashable, Sendable {
 /// - Säkerhet: var dokumentet behandlas. Datorn 100, EU 50, USA och okänt 20.
 /// - Kvalitet: dina betyg för träffsäkerhet och struktur, minus avdrag för påhittade uppgifter.
 /// - Språk: ditt betyg för språket.
-/// - Tid: snabbaste modellens mediantid delat med den här modellens.
+/// - Tid: snabbaste modellens mediantid delat med den här modellens, i
+///   snitt med samma kvot för tiden till första ordet.
 /// - Tillgänglighet: på datorn efter hur stor del av minnet modellen tar, i
 ///   molnet 70 eftersom nät och konto behövs. Gånger andelen lyckade körningar.
 /// - Kostnad: på datorn 100. I molnet efter kostnaden per körning, där en
@@ -38,6 +39,10 @@ public enum Vågen {
             return median(tider).map { (m.id, $0) }
         })
         let snabbast = medianer.values.min()
+        let förstaOrd: [String: Double] = Dictionary(uniqueKeysWithValues: perModell.compactMap { m, k in
+            median(k.filter { $0.läge == .klar }.compactMap { $0.mätning?.förstaOrdSek }).map { (m.id, $0) }
+        })
+        let snabbastFörsta = förstaOrd.values.min()
 
         var resultat: [Vägning] = []
         for (modell, körningar) in perModell {
@@ -59,7 +64,13 @@ public enum Vågen {
             var delar: [Egenskap: Double] = [.säkerhet: plats.säkerhetspoäng]
             if let k = kvalitet(klara) { delar[.kvalitet] = k }
             if let s = medel(klara.compactMap { $0.bedömning.språk }.map(skala)) { delar[.språk] = s }
-            if let snabbast, let egen = medianer[modell.id], egen > 0 { delar[.tid] = min(100, 100 * snabbast / egen) }
+            if let snabbast, let egen = medianer[modell.id], egen > 0 {
+                var tid = min(100, 100 * snabbast / egen)
+                if let s = snabbastFörsta, let e = förstaOrd[modell.id], e > 0 {
+                    tid = (tid + min(100, 100 * max(s, 0.05) / max(e, 0.05))) / 2
+                }
+                delar[.tid] = tid
+            }
             if !klara.isEmpty {
                 let andel = Double(klara.count) / Double(klara.count + misslyckade.count)
                 let bas: Double
