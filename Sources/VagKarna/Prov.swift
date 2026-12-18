@@ -121,12 +121,14 @@ public struct Körning: Codable, Hashable, Identifiable, Sendable {
     public var läge: Körningsläge
     public var svar: String
     public var fel: String?
+    /// Något att veta om svaret: avkortat, för långt dokument, avböjt.
+    public var anmärkning: String?
     public var mätning: Mätning?
     public var bedömning: Bedömning
     public var tid: Date
 
     public init(id: UUID = UUID(), dokumentID: UUID, modell: ModellRef, läge: Körningsläge = .väntar,
-                svar: String = "", fel: String? = nil, mätning: Mätning? = nil,
+                svar: String = "", fel: String? = nil, anmärkning: String? = nil, mätning: Mätning? = nil,
                 bedömning: Bedömning = Bedömning(), tid: Date = .now) {
         self.id = id
         self.dokumentID = dokumentID
@@ -134,6 +136,7 @@ public struct Körning: Codable, Hashable, Identifiable, Sendable {
         self.läge = läge
         self.svar = svar
         self.fel = fel
+        self.anmärkning = anmärkning
         self.mätning = mätning
         self.bedömning = bedömning
         self.tid = tid
