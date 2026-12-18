@@ -14,21 +14,34 @@ public struct Körsteg: Hashable, Sendable {
     public var dokument: Dokument
     public var modell: ModellRef
     public var spärrad: Bool
+    public var omgång: Int
+
+    public init(dokument: Dokument, modell: ModellRef, spärrad: Bool, omgång: Int = 1) {
+        self.dokument = dokument
+        self.modell = modell
+        self.spärrad = spärrad
+        self.omgång = omgång
+    }
 }
 
 public enum Körningsplan {
     /// Ordningen stegen körs i. En modell i taget, så att en modell på datorn
     /// läses in en gång och mäts utan att en annan tränger sig i minnet.
     /// Molnmodellerna går först, eftersom de är klara snabbast.
-    public static func steg(för prov: Prov, ollamaAdress: URL,
+    /// Med upprepningar körs varje dokument flera gånger i följd per modell,
+    /// så att första gången visar en kallstart och resten varma körningar.
+    /// Spärrade steg upprepas inte.
+    public static func steg(för prov: Prov, ollamaAdress: URL, upprepningar: Int = 1,
                             bara modeller: Set<ModellRef>? = nil, baraDokument: Set<UUID>? = nil) -> [Körsteg] {
         let valda = prov.modeller.filter { modeller?.contains($0) ?? true }
         let ordnade = valda.filter { !$0.leverantör.ärLokal } + valda.filter { $0.leverantör.ärLokal }
         var steg: [Körsteg] = []
         for modell in ordnade {
             for dok in prov.dokument where baraDokument?.contains(dok.id) ?? true {
-                steg.append(Körsteg(dokument: dok, modell: modell,
-                                    spärrad: !Molnspärr.fårLäsa(dok, modell, ollamaAdress: ollamaAdress)))
+                let spärrad = !Molnspärr.fårLäsa(dok, modell, ollamaAdress: ollamaAdress)
+                for omgång in 1...(spärrad ? 1 : max(1, upprepningar)) {
+                    steg.append(Körsteg(dokument: dok, modell: modell, spärrad: spärrad, omgång: omgång))
+                }
             }
         }
         return steg

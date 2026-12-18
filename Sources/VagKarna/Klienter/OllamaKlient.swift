@@ -8,7 +8,7 @@ public struct OllamaKlient: Modellklient {
 
     public init(bas: URL) { self.bas = bas }
 
-    public static func kropp(_ f: Förfrågan) -> [String: Any] {
+    public static func kropp(_ f: Förfrågan, kanTänka: Bool = false) -> [String: Any] {
         var meddelanden: [[String: String]] = []
         if !f.system.isEmpty { meddelanden.append(["role": "system", "content": f.system]) }
         meddelanden += f.meddelanden.map { ["role": $0.roll.rawValue, "content": $0.text] }
@@ -21,19 +21,34 @@ public struct OllamaKlient: Modellklient {
             val["top_p"] = 0.95
             val["top_k"] = 64
         }
-        return ["model": f.modell, "messages": meddelanden, "stream": true, "options": val]
+        var kropp: [String: Any] = ["model": f.modell, "messages": meddelanden, "stream": true, "options": val]
+        // think skickas bara till modeller som kan tänka; andra svarar med fel på det.
+        if kanTänka, let tänk = f.tänk { kropp["think"] = tänk }
+        return kropp
     }
 
     public func ström(_ f: Förfrågan) -> AsyncThrowingStream<Strömhändelse, Error> {
-        let kropp = Self.kropp(f)
-        let bas = bas
+        let klient = self
         return strömma({
-            var r = URLRequest(url: bas.appending(path: "api/chat"))
+            let kanTänka = f.tänk == nil ? false : await klient.förmågor(f.modell).contains("thinking")
+            var r = URLRequest(url: klient.bas.appending(path: "api/chat"))
             r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            r.httpBody = try HTTP.json(kropp)
+            r.httpBody = try HTTP.json(Self.kropp(f, kanTänka: kanTänka))
             return r
         }, tolk: OllamaTolk())
+    }
+
+    /// Vad modellen kan enligt Ollama: completion, thinking, vision …
+    public func förmågor(_ modell: String) async -> [String] {
+        var r = URLRequest(url: bas.appending(path: "api/show"))
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? HTTP.json(["model": modell])
+        r.timeoutInterval = 10
+        guard let data = try? await HTTP.hämta(r),
+              let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        return d["capabilities"] as? [String] ?? []
     }
 
     public func modeller() async throws -> [Modellinfo] {
@@ -43,6 +58,10 @@ public struct OllamaKlient: Modellklient {
         return lista.compactMap { m in
             guard let namn = m["name"] as? String else { return nil }
             let detaljer = m["details"] as? [String: Any]
+            // Inbäddningsmodeller kan inte skriva text.
+            let familj = ((detaljer?["family"] as? String) ?? "").lowercased()
+            let liten = namn.lowercased()
+            if familj.contains("bert") || ["embed", "bge-", "minilm"].contains(where: liten.contains) { return nil }
             let delar = [detaljer?["parameter_size"] as? String, detaljer?["quantization_level"] as? String]
                 .compactMap { $0 }
             let storlek = (m["size"] as? Double ?? (m["size"] as? Int).map(Double.init)).map { $0 / 1e9 }
@@ -92,8 +111,13 @@ public struct OllamaTolk: Strömtolk, Sendable {
         }
         if d["done"] as? Bool == true {
             ut.append(.användning(in: d["prompt_eval_count"] as? Int, ut: d["eval_count"] as? Int))
-            if let ns = d["load_duration"] as? Double ?? (d["load_duration"] as? Int).map(Double.init), ns > 0 {
-                ut.append(.laddning(sek: ns / 1e9))
+            func ns(_ nyckel: String) -> Double? { d[nyckel] as? Double ?? (d[nyckel] as? Int).map(Double.init) }
+            if let l = ns("load_duration"), l > 0 { ut.append(.laddning(sek: l / 1e9)) }
+            if let n = d["prompt_eval_count"] as? Int, let t = ns("prompt_eval_duration"), t > 0 {
+                ut.append(.inläsningsfart(tokens: n, sek: t / 1e9))
+            }
+            if let n = d["eval_count"] as? Int, let t = ns("eval_duration"), t > 0 {
+                ut.append(.skrivfart(tokens: n, sek: t / 1e9))
             }
             ut.append(.stopp(d["done_reason"] as? String ?? "stop"))
         }

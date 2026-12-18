@@ -76,6 +76,12 @@ public struct Mätning: Codable, Hashable, Sendable {
     public var kostnadUSD: Double?
     /// Kontextfönstret som användes på datorn.
     public var fönster: Int?
+    /// Tokens per sekund när dokumentet lästes in (Ollama).
+    public var inläsningPerSek: Double?
+    /// Tokens per sekund när svaret skrevs, som Ollama själv mätte det.
+    public var uppmättSkrivfart: Double?
+    /// Sant när modellen tänkte innan den svarade.
+    public var tänkte: Bool?
 
     public init(totalSek: Double, förstaOrdSek: Double? = nil, laddningSek: Double? = nil,
                 tokensIn: Int? = nil, tokensUt: Int? = nil, uppskattat: Bool = false,
@@ -91,8 +97,10 @@ public struct Mätning: Codable, Hashable, Sendable {
         self.fönster = fönster
     }
 
-    /// Hur fort svaret skrevs, räknat från första ordet.
+    /// Hur fort svaret skrevs. Ollamas egen mätning går före, annars räknat
+    /// från första ordet till sista.
     public var tokensPerSek: Double? {
+        if let u = uppmättSkrivfart { return u }
         guard let ut = tokensUt, ut > 0 else { return nil }
         let skrivtid = totalSek - (förstaOrdSek ?? 0)
         guard skrivtid > 0.05 else { return nil }
@@ -126,6 +134,8 @@ public struct Körning: Codable, Hashable, Identifiable, Sendable {
     public var mätning: Mätning?
     public var bedömning: Bedömning
     public var tid: Date
+    /// Vilken gång i ordningen, när varje körning upprepas. nil är första gången.
+    public var omgång: Int?
 
     public init(id: UUID = UUID(), dokumentID: UUID, modell: ModellRef, läge: Körningsläge = .väntar,
                 svar: String = "", fel: String? = nil, anmärkning: String? = nil, mätning: Mätning? = nil,
@@ -164,6 +174,11 @@ public struct Vikter: Codable, Hashable, Sendable {
         self.kostnad = kostnad
         self.känsligtUppdrag = känsligtUppdrag
     }
+
+    /// Färdiga profiler för vikterna.
+    public static let säkerhetFörst = Vikter()
+    public static let kvalitetFörst = Vikter(säkerhet: 40, kvalitet: 100, språk: 80, tid: 20, tillgänglighet: 20, kostnad: 20)
+    public static let prestanda = Vikter(säkerhet: 0, kvalitet: 0, språk: 0, tid: 100, tillgänglighet: 60, kostnad: 40)
 
     public func vikt(för e: Egenskap) -> Double {
         switch e {
@@ -210,7 +225,7 @@ public enum Egenskap: String, Codable, CaseIterable, Identifiable, Sendable {
         case .säkerhet: "var dokumentet behandlas"
         case .kvalitet: "dina betyg"
         case .språk: "dina betyg"
-        case .tid: "uppmätt"
+        case .tid: "total tid och första ordet"
         case .tillgänglighet: "minne, nät, fel"
         case .kostnad: "per körning"
         }

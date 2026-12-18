@@ -18,13 +18,17 @@ public struct Förfrågan: Sendable, Hashable {
     public var maxTokens: Int
     /// Kontextfönstret för en modell på datorn. Molntjänsterna väljer själva.
     public var fönster: Int?
+    /// Om en modell på datorn ska tänka före svaret. nil låter modellen välja.
+    public var tänk: Bool?
 
-    public init(modell: String, system: String, meddelanden: [Meddelande], maxTokens: Int, fönster: Int? = nil) {
+    public init(modell: String, system: String, meddelanden: [Meddelande], maxTokens: Int,
+                fönster: Int? = nil, tänk: Bool? = nil) {
         self.modell = modell
         self.system = system
         self.meddelanden = meddelanden
         self.maxTokens = maxTokens
         self.fönster = fönster
+        self.tänk = tänk
     }
 
     /// Antal tecken som skickas, för att räkna ut fönstret.
@@ -45,6 +49,10 @@ public enum Strömhändelse: Sendable, Equatable {
     case kostnad(usd: Double)
     /// Varför modellen slutade: end_turn, stop, length, max_tokens, refusal …
     case stopp(String)
+    /// Hur fort dokumentet lästes in, mätt av Ollama.
+    case inläsningsfart(tokens: Int, sek: Double)
+    /// Hur fort svaret skrevs, mätt av Ollama utan omkostnader runt omkring.
+    case skrivfart(tokens: Int, sek: Double)
 }
 
 public enum Klientfel: LocalizedError, Equatable {
@@ -169,13 +177,13 @@ public protocol Strömtolk {
 
 extension Modellklient {
     /// Kör en tolk över rader från en förfrågan och lämnar händelserna vidare.
-    func strömma<T: Strömtolk & Sendable>(_ förfrågan: @escaping @Sendable () throws -> URLRequest,
+    func strömma<T: Strömtolk & Sendable>(_ förfrågan: @escaping @Sendable () async throws -> URLRequest,
                                          tolk: T) -> AsyncThrowingStream<Strömhändelse, Error> {
         AsyncThrowingStream { fortsättning in
             let uppgift = Task {
                 do {
                     var tolk = tolk
-                    let bytes = try await HTTP.rader(try förfrågan())
+                    let bytes = try await HTTP.rader(try await förfrågan())
                     for try await rad in bytes.lines {
                         try Task.checkCancellation()
                         for h in try tolk.ta(emot: rad) { fortsättning.yield(h) }

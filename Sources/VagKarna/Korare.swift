@@ -13,16 +13,43 @@ public struct Inställningar: Codable, Hashable, Sendable {
     public var samtalsmodell: ModellRef?
     /// Instruktionen som alla modeller får före dokumentet.
     public var systemtext: String
+    /// Hur många gånger varje dokument körs per modell, för median och spridning.
+    public var upprepningar: Int
+    /// Om modeller på datorn ska tänka före svaret.
+    public var tänkandePåDatorn: Tänkande
+
+    public enum Tänkande: String, Codable, CaseIterable, Sendable {
+        case av, på, modellensVal
+
+        public var namn: String {
+            switch self {
+            case .av: "Av"
+            case .på: "På"
+            case .modellensVal: "Modellens val"
+            }
+        }
+
+        var ollamaVärde: Bool? {
+            switch self {
+            case .av: false
+            case .på: true
+            case .modellensVal: nil
+            }
+        }
+    }
 
     public init(ollamaAdress: URL = Leverantör.ollama.standardadress, maxTokens: Int = 8_192,
                 störstaFönster: Int = 65_536, egnaPriser: [String: Pris] = [:],
-                samtalsmodell: ModellRef? = nil, systemtext: String = Prompt.analys) {
+                samtalsmodell: ModellRef? = nil, systemtext: String = Prompt.analys,
+                upprepningar: Int = 1, tänkandePåDatorn: Tänkande = .av) {
         self.ollamaAdress = ollamaAdress
         self.maxTokens = maxTokens
         self.störstaFönster = störstaFönster
         self.egnaPriser = egnaPriser
         self.samtalsmodell = samtalsmodell
         self.systemtext = systemtext
+        self.upprepningar = upprepningar
+        self.tänkandePåDatorn = tänkandePåDatorn
     }
 
     public init(from decoder: Decoder) throws {
@@ -34,6 +61,8 @@ public struct Inställningar: Codable, Hashable, Sendable {
         egnaPriser = try c.decodeIfPresent([String: Pris].self, forKey: .egnaPriser) ?? [:]
         samtalsmodell = try c.decodeIfPresent(ModellRef.self, forKey: .samtalsmodell)
         systemtext = try c.decodeIfPresent(String.self, forKey: .systemtext) ?? s.systemtext
+        upprepningar = try c.decodeIfPresent(Int.self, forKey: .upprepningar) ?? s.upprepningar
+        tänkandePåDatorn = try c.decodeIfPresent(Tänkande.self, forKey: .tänkandePåDatorn) ?? s.tänkandePåDatorn
     }
 }
 
@@ -68,6 +97,7 @@ public struct Körare: Sendable {
                           maxTokens: inställningar.maxTokens)
         if steg.modell.leverantör.ärLokal {
             f.fönster = Tokens.fönster(tecken: f.tecken, svar: inställningar.maxTokens, tak: inställningar.störstaFönster)
+            f.tänk = inställningar.tänkandePåDatorn.ollamaVärde
         }
         return f
     }
@@ -76,6 +106,7 @@ public struct Körare: Sendable {
     public func kör(_ steg: Körsteg, uppdrag: String,
                     påväg: @escaping @Sendable (String) -> Void = { _ in }) async -> Körning {
         var k = Körning(dokumentID: steg.dokument.id, modell: steg.modell, läge: .pågår)
+        k.omgång = steg.omgång
         // Molnspärren prövas här en gång till, oavsett vad planen säger.
         guard !steg.spärrad, Molnspärr.fårLäsa(steg.dokument, steg.modell, ollamaAdress: inställningar.ollamaAdress) else {
             k.läge = .spärrad
@@ -104,6 +135,9 @@ public struct Körare: Sendable {
         var laddning: Double?
         var kostnad: Double?
         var stopp: String?
+        var tänkte = false
+        var inläsning: Double?
+        var skrivfart: Double?
         var senastUtskick = start
 
         do {
@@ -118,7 +152,9 @@ public struct Körare: Sendable {
                         senastUtskick = klocka.now
                         påväg(svar)
                     }
-                case .tänker: break
+                case .tänker: tänkte = true
+                case .inläsningsfart(let n, let s): inläsning = Double(n) / s
+                case .skrivfart(let n, let s): skrivfart = Double(n) / s
                 case .användning(let i, let u):
                     if let i { tokensIn = i }
                     if let u { tokensUt = u }
@@ -150,7 +186,9 @@ public struct Körare: Sendable {
         }
         if k.läge == .klar, svar.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             k.läge = .fel
-            k.fel = "Modellen gav ett tomt svar."
+            k.fel = tänkte && (stopp == "length" || stopp == "max_tokens")
+                ? "Modellen hann bara tänka innan taket på \(f.maxTokens) tokens nåddes."
+                : "Modellen gav ett tomt svar."
         }
 
         var uppskattat = false
@@ -166,6 +204,9 @@ public struct Körare: Sendable {
         k.mätning = Mätning(totalSek: Self.sekunder(total), förstaOrdSek: första.map(Self.sekunder),
                             laddningSek: laddning, tokensIn: tokensIn, tokensUt: tokensUt, uppskattat: uppskattat,
                             minneGB: minne, kostnadUSD: kostnad, fönster: f.fönster)
+        k.mätning?.inläsningPerSek = inläsning
+        k.mätning?.uppmättSkrivfart = skrivfart
+        k.mätning?.tänkte = tänkte
         k.tid = .now
         return k
     }
