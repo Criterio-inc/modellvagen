@@ -63,11 +63,12 @@ public struct OllamaKlient: Modellklient {
             let liten = namn.lowercased()
             if familj.contains("bert") || ["embed", "bge-", "minilm"].contains(where: liten.contains) { return nil }
             let delar = [detaljer?["parameter_size"] as? String, detaljer?["quantization_level"] as? String]
-                .compactMap { $0 }
+                .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
             let storlek = (m["size"] as? Double ?? (m["size"] as? Int).map(Double.init)).map { $0 / 1e9 }
             let moln = namn.lowercased().contains("cloud")
             return Modellinfo(id: namn, storlekGB: moln ? nil : storlek,
-                              detalj: moln ? "Ollamas moln" : delar.joined(separator: " · "))
+                              detalj: moln ? "Ollamas moln" : delar.isEmpty ? nil : delar.joined(separator: " · "))
         }
         .sorted { $0.id < $1.id }
     }
@@ -77,6 +78,31 @@ public struct OllamaKlient: Modellklient {
         var r = URLRequest(url: bas.appending(path: "api/version"))
         r.timeoutInterval = 3
         return (try? await HTTP.hämta(r)) != nil
+    }
+
+    /// Laddar ur alla modeller ur minnet och väntar tills de är borta, högst
+    /// tio sekunder. Då börjar nästa modell från en kallstart och mäts ensam.
+    public func töm() async {
+        let laddade = await minnePerModell().keys
+        for namn in laddade {
+            var r = URLRequest(url: bas.appending(path: "api/generate"))
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? HTTP.json(["model": namn, "keep_alive": 0])
+            r.timeoutInterval = 10
+            _ = try? await HTTP.hämta(r)
+        }
+        for _ in 0..<20 {
+            if await minnePerModell().isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        // Körprocessen kan ligga kvar en stund efter att Ollama släppt modellen,
+        // och då räknas dess minne in i nästa modells mätning.
+        guard Adress.ärDatorn(bas) else { return }
+        for _ in 0..<20 {
+            if Minnesmätare.körprocessernasMinne() < 0.5e9 { return }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
     }
 
     /// Minnet modellerna tar enligt Ollama, i byte.

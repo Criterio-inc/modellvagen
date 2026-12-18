@@ -1,15 +1,16 @@
 import SwiftUI
 import VagKarna
 
-/// Flikarna: Resultat, Granska blint och Väg. Samtalet med vågen finns under alla tre.
+/// Flikarna. Samtalet med vågen ligger under alla fyra.
 enum Flik: String, CaseIterable, Identifiable {
-    case resultat, granska, väg
+    case resultat, prestanda, granska, väg
 
     var id: String { rawValue }
 
     var namn: String {
         switch self {
         case .resultat: "Resultat"
+        case .prestanda: "Prestanda"
         case .granska: "Granska blint"
         case .väg: "Väg"
         }
@@ -17,23 +18,51 @@ enum Flik: String, CaseIterable, Identifiable {
 }
 
 struct Huvudvy: View {
-    @State private var flik: Flik = .resultat
+    @Environment(Arkiv.self) private var arkiv
+    @SceneStorage("modellvagen.flik") private var flik: Flik = .resultat
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Segmentval(val: $flik, alternativ: Flik.allCases.map { ($0, $0.namn) })
-                Spacer()
-            }
-            .padding(Tema.a4)
+        HStack(spacing: 0) {
+            Sidopanel()
+                .frame(width: 290)
             Divider()
-            Spacer()
-            Text("Modellvågen")
-                .font(Tema.sans(28, .bold))
-            Text("Lägg till dokument och modeller för att börja.")
-                .foregroundStyle(Tema.textDämpad)
-            Spacer()
+            VStack(spacing: 0) {
+                verktygsrad
+                Divider()
+                Group {
+                    switch flik {
+                    case .resultat: ResultatVy()
+                    case .prestanda: PrestandaVy()
+                    case .granska: GranskaVy()
+                    case .väg: VägVy()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SamtalVy()
+            }
         }
         .background(Tema.bg)
+        .alert("Modellvågen", isPresented: Binding(get: { arkiv.meddelande != nil }, set: { if !$0 { arkiv.meddelande = nil } })) {
+            Button("OK") { arkiv.meddelande = nil }
+        } message: {
+            Text(arkiv.meddelande ?? "")
+        }
+    }
+
+    private var verktygsrad: some View {
+        HStack(spacing: Tema.a3) {
+            Segmentval(val: $flik, alternativ: Flik.allCases.map { ($0, $0.namn) })
+            Spacer()
+            if let p = arkiv.valt {
+                let känsliga = p.dokument.filter(\.känsligt).count
+                if känsliga > 0 {
+                    Bricka(text: känsliga == 1 ? "1 känsligt dokument" : "\(känsliga) känsliga dokument", ikon: "lock.fill",
+                           färg: Tema.varning, bakgrund: Tema.varningDämpad)
+                        .help("Känsliga dokument läses bara av modeller på datorn. Molnmodellerna spärras för dem.")
+                }
+            }
+        }
+        .padding(.horizontal, Tema.a4)
+        .padding(.vertical, Tema.a3)
     }
 }
