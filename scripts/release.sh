@@ -7,13 +7,17 @@
 #   2. En notarytool-profil i nyckelringen, som standard critero-notary.
 #      Skapa den en gång: xcrun notarytool store-credentials critero-notary
 #      (Apple-id, team-id och ett appspecifikt lösenord). Annat namn: NOTARY_PROFILE=...
+#      En profil som ligger i en vanlig nyckelringsfil anges med NOTARY_KEYCHAIN=...,
+#      t.ex. ~/Library/Keychains/login.keychain-db. Den går att läsa även när skärmen är låst.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROFIL="${NOTARY_PROFILE:-critero-notary}"
+NOTARY=(--keychain-profile "$PROFIL")
+[ -n "${NOTARY_KEYCHAIN:-}" ] && NOTARY+=(--keychain "$NOTARY_KEYCHAIN")
 fel() { echo "FEL: $1" >&2; exit 1; }
 
-xcrun notarytool history --keychain-profile "$PROFIL" >/dev/null 2>&1 ||
+xcrun notarytool history "${NOTARY[@]}" >/dev/null 2>&1 ||
     fel "Notarytool-profilen «$PROFIL» saknas i nyckelringen eller så svarar inte Apple."
 
 MODELLVAGEN_RELEASE=1 scripts/bygg-app.sh
@@ -28,7 +32,7 @@ ARBETE="$(mktemp -d)"
 
 echo "→ notariserar appen"
 ditto -c -k --keepParent "$APP" "$ARBETE/Modellvagen.zip"
-xcrun notarytool submit "$ARBETE/Modellvagen.zip" --keychain-profile "$PROFIL" --wait
+xcrun notarytool submit "$ARBETE/Modellvagen.zip" "${NOTARY[@]}" --wait
 xcrun stapler staple "$APP"
 
 echo "→ skivavbild"
@@ -43,7 +47,7 @@ codesign --sign "$HASH" --timestamp "$DMG" 2>/dev/null ||
     codesign --sign "$(security find-identity -v -p codesigning | grep 'Developer ID Application' | head -1 | awk '{print $2}')" --timestamp "$DMG"
 
 echo "→ notariserar skivavbilden"
-xcrun notarytool submit "$DMG" --keychain-profile "$PROFIL" --wait
+xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait
 xcrun stapler staple "$DMG"
 
 MAL="$HOME/Desktop/Modellvagen-$VERSION.dmg"
