@@ -95,9 +95,9 @@ public struct Körare: Sendable {
     }
 
     /// Bygger förfrågan för ett steg. Fönstret sätts bara för modeller på datorn.
-    public func förfrågan(_ steg: Körsteg, uppdrag: String) -> Förfrågan {
+    public func förfrågan(_ steg: Körsteg) -> Förfrågan {
         var f = Förfrågan(modell: steg.modell.modell, system: inställningar.systemtext,
-                          meddelanden: [.init(roll: .användare, text: Prompt.analysmeddelande(steg.dokument, uppdrag: uppdrag))],
+                          meddelanden: [.init(roll: .användare, text: Prompt.analysmeddelande(steg.dokument, uppdrag: steg.fråga.text))],
                           maxTokens: inställningar.maxTokens)
         if steg.modell.leverantör.ärLokal {
             f.fönster = Tokens.fönster(tecken: f.tecken, svar: inställningar.maxTokens, tak: inställningar.störstaFönster)
@@ -116,10 +116,11 @@ public struct Körare: Sendable {
     }
 
     /// Kör ett steg. `påväg` får svaret så långt det kommit, några gånger i sekunden.
-    public func kör(_ steg: Körsteg, uppdrag: String,
+    public func kör(_ steg: Körsteg,
                     påväg: @escaping @Sendable (String) -> Void = { _ in }) async -> Körning {
-        var k = Körning(dokumentID: steg.dokument.id, modell: steg.modell, läge: .pågår)
+        var k = Körning(dokumentID: steg.dokument.id, modell: steg.modell, frågaID: steg.fråga.id, läge: .pågår)
         k.omgång = steg.omgång
+        k.frågetext = steg.fråga.text
         // Molnspärren prövas här en gång till, oavsett vad planen säger.
         guard !steg.spärrad, Molnspärr.fårLäsa(steg.dokument, steg.modell, ollamaAdress: inställningar.ollamaAdress) else {
             k.läge = .spärrad
@@ -127,7 +128,7 @@ public struct Körare: Sendable {
             return k
         }
 
-        let f = förfrågan(steg, uppdrag: uppdrag)
+        let f = förfrågan(steg)
         var anmärkningar: [String] = []
         if let fönster = f.fönster, Tokens.rymsInte(tecken: f.tecken, fönster: fönster, svar: f.maxTokens) {
             anmärkningar.append("Dokumentet ryms troligen inte i fönstret på \(fönster) tokens, och slutet kan ha klippts bort.")

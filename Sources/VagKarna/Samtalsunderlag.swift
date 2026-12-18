@@ -31,7 +31,9 @@ public enum Samtalsunderlag {
         let summa = öppnaSvar.reduce(0) { $0 + $1.svar.count }
         let andel = summa > maxTecken ? Double(maxTecken) / Double(summa) : 1
 
-        var t = "# Prov: \(prov.namn)\n\nUppdrag till modellerna: \(prov.uppdrag)\n\n## Dokument\n"
+        var t = "# Prov: \(prov.namn)\n\n## Frågor till modellerna\nVarje modell fick varje fråga om varje dokument, i ett eget anrop.\n"
+        for (i, f) in prov.frågor.enumerated() { t += "\(i + 1). \(f.text)\n" }
+        t += "\n## Dokument\n"
         for d in prov.dokument {
             t += "- \(dokumentnamn(d)), \(d.tecken) tecken\(d.känsligt ? ", känsligt: bara modeller på datorn fick läsa det" : "")\n"
         }
@@ -43,27 +45,29 @@ public enum Samtalsunderlag {
         t += "\n## Körningar\n"
         for m in prov.modeller {
             for d in prov.dokument {
-                guard let k = prov.körning(dokument: d.id, modell: m) else { continue }
-                t += "\n### \(m.namn) på \(dokumentnamn(d))\n"
-                t += "Läge: \(lägesnamn(k.läge))\n"
-                if let mät = k.mätning { t += mätrad(mät) + "\n" }
-                if let a = k.anmärkning, !d.känsligt { t += "Anmärkning: \(a)\n" }
-                if let f = k.fel { t += "Fel: \(f)\n" }
-                let b = k.bedömning
-                if b.ärBedömd {
-                    var delar: [String] = []
-                    if let x = b.träffsäkerhet { delar.append("träffsäkerhet \(x)/5") }
-                    if let x = b.språk { delar.append("språk \(x)/5") }
-                    if let x = b.struktur { delar.append("struktur \(x)/5") }
-                    if let x = b.påhittat { delar.append("påhittade uppgifter: \(x.namn.lowercased())") }
-                    t += "Användarens betyg: \(delar.joined(separator: ", "))\n"
-                }
-                guard !d.känsligt else { continue }
-                if !b.anteckning.isEmpty { t += "Användarens anteckning: \(b.anteckning)\n" }
-                if k.läge == .klar, !k.svar.isEmpty {
-                    let gräns = Int(Double(k.svar.count) * andel)
-                    let svar = gräns < k.svar.count ? String(k.svar.prefix(gräns)) + "\n[svaret är förkortat här]" : k.svar
-                    t += "Svar:\n<svar>\n\(svar)\n</svar>\n"
+                for (nr, fråga) in prov.frågor.enumerated() {
+                    guard let k = prov.körning(dokument: d.id, modell: m, fråga: fråga.id) else { continue }
+                    t += "\n### \(m.namn) på \(dokumentnamn(d))" + (prov.frågor.count > 1 ? ", fråga \(nr + 1)" : "") + "\n"
+                    t += "Läge: \(lägesnamn(k.läge))\n"
+                    if let mät = k.mätning { t += mätrad(mät) + "\n" }
+                    if let a = k.anmärkning, !d.känsligt { t += "Anmärkning: \(a)\n" }
+                    if let f = k.fel { t += "Fel: \(f)\n" }
+                    let b = k.bedömning
+                    if b.ärBedömd {
+                        var delar: [String] = []
+                        if let x = b.träffsäkerhet { delar.append("träffsäkerhet \(x)/5") }
+                        if let x = b.språk { delar.append("språk \(x)/5") }
+                        if let x = b.struktur { delar.append("struktur \(x)/5") }
+                        if let x = b.påhittat { delar.append("påhittade uppgifter: \(x.namn.lowercased())") }
+                        t += "Användarens betyg: \(delar.joined(separator: ", "))\n"
+                    }
+                    guard !d.känsligt else { continue }
+                    if !b.anteckning.isEmpty { t += "Användarens anteckning: \(b.anteckning)\n" }
+                    if k.läge == .klar, !k.svar.isEmpty {
+                        let gräns = Int(Double(k.svar.count) * andel)
+                        let svar = gräns < k.svar.count ? String(k.svar.prefix(gräns)) + "\n[svaret är förkortat här]" : k.svar
+                        t += "Svar:\n<svar>\n\(svar)\n</svar>\n"
+                    }
                 }
             }
         }

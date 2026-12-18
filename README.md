@@ -15,6 +15,9 @@ du märker som känsligt skickas aldrig till molnet.
 ## Det här gör appen
 
 - Läser PDF, Word, RTF, OpenDocument-text, Markdown och vanlig text.
+- Tar flera frågor i samma prov. Varje modell får varje fråga om varje
+  dokument i ett eget anrop, och varje fråga blir en egen kolumn i resultatet,
+  så att du kan bedöma svaren var för sig.
 - Frågar Claude (Anthropic), OpenAI, Google Gemini, Mistral och OpenRouter med
   din egen API-nyckel, och modeller som körs på datorn via
   [Ollama](https://ollama.com).
@@ -83,6 +86,10 @@ med, oavsett vilken modell du pratar med.
 3. För molnmodeller: öppna Inställningar och lägg in en nyckel för varje
    tjänst du vill använda.
 
+Första gången appen startar visar den en kort introduktion, som också finns
+under Hjälp. Ett tomt prov har en lista över vad som återstår innan det kan
+köras: dokument, frågor och modeller.
+
 ## Bygga själv
 
 Det krävs macOS 14 eller senare och Swift 6.2 (Xcode 26).
@@ -108,7 +115,7 @@ SIL Open Font License 1.1.
 ## In English
 
 Modellvågen ("the model scale") is a macOS app for comparing AI models on your
-own documents. It runs the same task through cloud models (Anthropic,
+own documents. It runs one or more questions per document through cloud models (Anthropic,
 OpenAI, Gemini, Mistral, OpenRouter, with your own API keys) and local models
 via Ollama, measures time, tokens, memory and cost, lets you rate the answers,
 blind if you like, and weighs the models against what matters for your task.

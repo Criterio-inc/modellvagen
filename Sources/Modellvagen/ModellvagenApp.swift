@@ -32,10 +32,19 @@ struct ModellvagenApp: App {
             CommandMenu("Prov") {
                 Button("Kör provet") { arkiv.kör() }
                     .keyboardShortcut("r")
-                    .disabled(arkiv.körs || (arkiv.valt?.dokument.isEmpty ?? true) || (arkiv.valt?.modeller.isEmpty ?? true))
+                    .disabled(arkiv.körs || (arkiv.valt.map { Arkiv.steg(för: $0, arkiv.inställningar).isEmpty } ?? true))
+                Button("Lägg till fråga") { arkiv.läggTillFråga() }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                    .disabled(arkiv.körs)
                 Button("Avbryt körningen") { arkiv.avbryt() }
                     .keyboardShortcut(".")
                     .disabled(!arkiv.körs)
+            }
+            CommandGroup(replacing: .help) {
+                Button("Visa introduktionen") { arkiv.visaIntroduktion = true }
+                Button("Modellvågen på GitHub") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/Criterio-inc/modellvagen")!)
+                }
             }
         }
 

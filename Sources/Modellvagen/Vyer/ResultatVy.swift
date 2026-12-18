@@ -1,7 +1,7 @@
 import SwiftUI
 import VagKarna
 
-/// Resultat: modeller mot dokument i ett rutnät, och svaret i en inspektör.
+/// Resultat: modeller mot dokument och frågor i ett rutnät, och svaret i en inspektör.
 struct ResultatVy: View {
     @Environment(Arkiv.self) private var arkiv
 
@@ -19,9 +19,7 @@ struct ResultatVy: View {
                     .background(Tema.yta)
             }
         } else {
-            Tomt(ikon: "square.grid.3x3",
-                 rubrik: "Inget att visa än",
-                 text: "Lägg till dokument och modeller till vänster och tryck på Kör provet. Svaren hamnar här, modell för modell.")
+            ScrollView { KomIgångVy() }
         }
     }
 }
@@ -33,6 +31,7 @@ private struct Rutnät: View {
     @Environment(Arkiv.self) private var arkiv
 
     var body: some View {
+        let flera = prov.frågor.count > 1
         Grid(alignment: .leading, horizontalSpacing: Tema.a2, verticalSpacing: Tema.a2) {
             GridRow {
                 Text("")
@@ -43,13 +42,32 @@ private struct Rutnät: View {
                     }
                     .font(Tema.sans(12, .semibold))
                     .foregroundStyle(Tema.textDämpad)
-                    .frame(width: 124, alignment: .leading)
+                    .frame(minWidth: 124, maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, flera ? 4 : 0)
+                    .overlay(alignment: .bottom) { if flera { Rectangle().fill(Tema.kant).frame(height: 1) } }
                     .help(d.namn)
+                    .gridCellColumns(prov.frågor.count)
                 }
                 Text("Kostnad").font(Tema.sans(12, .semibold)).foregroundStyle(Tema.textDämpad).frame(width: 56, alignment: .trailing)
                     .help("Summan för alla körningar, i USD")
                 Text("Betyg").font(Tema.sans(12, .semibold)).foregroundStyle(Tema.textDämpad).frame(width: 48, alignment: .trailing)
                     .help("Snittet av dina betyg, 1–5")
+            }
+            if flera {
+                GridRow {
+                    Text("")
+                    ForEach(prov.dokument) { d in
+                        ForEach(Array(prov.frågor.enumerated()), id: \.element.id) { i, f in
+                            Text(f.text.isEmpty ? "Fråga \(i + 1)" : "\(i + 1). \(f.text)")
+                                .font(Tema.xs)
+                                .foregroundStyle(f.text.isEmpty ? Tema.textSvag : Tema.textDämpad)
+                                .lineLimit(2)
+                                .frame(width: 124, alignment: .topLeading)
+                                .help(f.text)
+                        }
+                    }
+                    Text(""); Text("")
+                }
             }
             ForEach(prov.modeller) { m in
                 GridRow {
@@ -59,7 +77,9 @@ private struct Rutnät: View {
                     }
                     .frame(width: 140, alignment: .leading)
                     ForEach(prov.dokument) { d in
-                        Ruta(prov: prov, dokument: d, modell: m)
+                        ForEach(prov.frågor) { f in
+                            Ruta(prov: prov, dokument: d, fråga: f, modell: m)
+                        }
                     }
                     Text(kostnad(m))
                         .font(Tema.mono(12))
@@ -90,11 +110,12 @@ private struct Rutnät: View {
 private struct Ruta: View {
     let prov: Prov
     let dokument: Dokument
+    let fråga: Fråga
     let modell: ModellRef
     @Environment(Arkiv.self) private var arkiv
 
     var body: some View {
-        let cell = Cellval(dokument: dokument.id, modell: modell)
+        let cell = Cellval(dokument: dokument.id, fråga: fråga.id, modell: modell)
         let vald = arkiv.valdCell == cell
         Button { arkiv.valdCell = vald ? nil : cell } label: {
             innehåll
@@ -106,20 +127,22 @@ private struct Ruta: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Kör den här rutan igen") { arkiv.kör(modeller: [modell], dokument: [dokument.id]) }.disabled(arkiv.körs)
+            Button("Kör den här rutan igen") { arkiv.kör(modeller: [modell], dokument: [dokument.id], frågor: [fråga.id]) }
+                .disabled(arkiv.körs || fråga.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
     @ViewBuilder private var innehåll: some View {
         let s = arkiv.status
-        let alla = prov.allaKörningar(för: modell).filter { $0.dokumentID == dokument.id }
-        if let s, s.nuvarande.modell == modell, s.nuvarande.dokument.id == dokument.id {
+        let cell = Cellval(dokument: dokument.id, fråga: fråga.id, modell: modell)
+        let alla = prov.allaKörningar(för: modell).filter { $0.dokumentID == dokument.id && prov.frågaID(för: $0) == fråga.id }
+        if let s, cell.gäller(s.nuvarande) {
             HStack(spacing: Tema.a2) {
                 ProgressView().controlSize(.small)
                 Text(s.förbereder ? "Förbereder" : s.text.isEmpty ? "Läser" : "Skriver")
                     .font(Tema.sm).foregroundStyle(Tema.textDämpad)
             }
-        } else if let s, alla.isEmpty, s.kvar.contains(where: { $0.modell == modell && $0.dokument.id == dokument.id }) {
+        } else if let s, alla.isEmpty, s.kvar.contains(where: cell.gäller) {
             Label("I kö", systemImage: "clock").font(Tema.sm).foregroundStyle(Tema.textSvag)
         } else if let k = alla.last {
             let klara = alla.filter { $0.läge == .klar }
@@ -162,9 +185,9 @@ private struct Inspektör: View {
 
     var body: some View {
         // Utan val följer inspektören körningen som pågår.
-        let cell = arkiv.valdCell ?? arkiv.status.map { Cellval(dokument: $0.nuvarande.dokument.id, modell: $0.nuvarande.modell) }
-        if let cell, let dok = prov.dokument(cell.dokument), prov.modeller.contains(cell.modell) {
-            Innehåll(prov: prov, dokument: dok, modell: cell.modell)
+        let cell = arkiv.valdCell ?? arkiv.status.map { Cellval($0.nuvarande) }
+        if let cell, let dok = prov.dokument(cell.dokument), let fråga = prov.fråga(cell.fråga), prov.modeller.contains(cell.modell) {
+            Innehåll(prov: prov, dokument: dok, fråga: fråga, modell: cell.modell)
                 .id(cell)
         } else {
             Tomt(ikon: "text.magnifyingglass", rubrik: "Välj en ruta",
@@ -175,13 +198,15 @@ private struct Inspektör: View {
     private struct Innehåll: View {
         let prov: Prov
         let dokument: Dokument
+        let fråga: Fråga
         let modell: ModellRef
         @Environment(Arkiv.self) private var arkiv
 
         var body: some View {
-            let alla = prov.allaKörningar(för: modell).filter { $0.dokumentID == dokument.id }
-            let körning = prov.körning(dokument: dokument.id, modell: modell)
-            let pågår = arkiv.status.map { $0.nuvarande.modell == modell && $0.nuvarande.dokument.id == dokument.id } ?? false
+            let cell = Cellval(dokument: dokument.id, fråga: fråga.id, modell: modell)
+            let alla = prov.allaKörningar(för: modell).filter { $0.dokumentID == dokument.id && prov.frågaID(för: $0) == fråga.id }
+            let körning = prov.körning(dokument: dokument.id, modell: modell, fråga: fråga.id)
+            let pågår = arkiv.status.map { cell.gäller($0.nuvarande) } ?? false
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Tema.a4) {
@@ -192,6 +217,23 @@ private struct Inspektör: View {
                             Platsbricka(plats: modell.plats(ollamaAdress: arkiv.inställningar.ollamaAdress))
                         }
                         Text("på \(dokument.namn)").font(Tema.sm).foregroundStyle(Tema.textDämpad).lineLimit(1)
+                    }
+
+                    if prov.frågor.count > 1 || körning?.frågetext.map({ $0 != fråga.text }) == true {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Gruppnamn(text: prov.frågor.count > 1 ? "Fråga \(prov.nummer(fråga.id) ?? 1)" : "Frågan")
+                            Text(fråga.text.isEmpty ? "Frågan saknar text." : fråga.text)
+                                .font(Tema.sm)
+                                .textSelection(.enabled)
+                            if let gammal = körning?.frågetext, gammal != fråga.text {
+                                Label("Svaret gäller den tidigare lydelsen: «\(gammal)»", systemImage: "clock.arrow.circlepath")
+                                    .font(Tema.xs)
+                                    .foregroundStyle(Tema.varning)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Tema.a3)
+                        .background(Tema.ytaUpphöjd, in: .rect(cornerRadius: Tema.radieLg))
                     }
 
                     if pågår, let s = arkiv.status {
@@ -238,11 +280,14 @@ private struct Inspektör: View {
                             .padding(Tema.a3)
                             .background(Tema.ytaUpphöjd, in: .rect(cornerRadius: Tema.radieXl))
                         }
-                        Button("Kör igen") { arkiv.kör(modeller: [modell], dokument: [dokument.id]) }
+                        Button("Kör igen") { arkiv.kör(modeller: [modell], dokument: [dokument.id], frågor: [fråga.id]) }
                             .buttonStyle(.sekundär)
                             .disabled(arkiv.körs)
                     } else {
                         Text("Inte körd än.").font(Tema.sm).foregroundStyle(Tema.textDämpad)
+                        Button("Kör den här rutan") { arkiv.kör(modeller: [modell], dokument: [dokument.id], frågor: [fråga.id]) }
+                            .buttonStyle(.sekundär)
+                            .disabled(arkiv.körs || fråga.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 .padding(Tema.a4)

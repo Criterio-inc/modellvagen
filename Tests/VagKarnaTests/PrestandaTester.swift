@@ -104,8 +104,8 @@ struct PrestandaTester {
     @Test("Körningen stänger av tänkandet på datorn som standard, men inte i molnet")
     func tänkStandard() {
         let körare = Körare(inställningar: Inställningar())
-        let l = körare.förfrågan(Körsteg(dokument: kort, modell: lokal, spärrad: false), uppdrag: "U")
-        let m = körare.förfrågan(Körsteg(dokument: kort, modell: moln, spärrad: false), uppdrag: "U")
+        let l = körare.förfrågan(Körsteg(dokument: kort, modell: lokal, fråga: Fråga(text: "U"), spärrad: false))
+        let m = körare.förfrågan(Körsteg(dokument: kort, modell: moln, fråga: Fråga(text: "U"), spärrad: false))
         #expect(l.tänk == false)
         #expect(m.tänk == nil)
     }
@@ -142,7 +142,7 @@ struct SpridningTester {
         let m = ModellRef(leverantör: .ollama, modell: "liten")
         let kort = Dokument(namn: "kort", text: "a")
         let lång = Dokument(namn: "lång", text: String(repeating: "a", count: 1000))
-        var prov = Prov(namn: "p", uppdrag: "u")
+        var prov = Prov(namn: "p")
         prov.dokument = [kort, lång]
         prov.modeller = [m]
         func körning(_ d: Dokument, _ sek: Double) -> Körning {
