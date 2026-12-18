@@ -57,13 +57,20 @@ struct Bedömningsform: View {
             Betygsprickar(namn: "Träffsäkerhet", värde: b.träffsäkerhet) { v in arkiv.bedöm(körning.id) { $0.träffsäkerhet = v } }
             Betygsprickar(namn: "Språk", värde: b.språk) { v in arkiv.bedöm(körning.id) { $0.språk = v } }
             Betygsprickar(namn: "Struktur", värde: b.struktur) { v in arkiv.bedöm(körning.id) { $0.struktur = v } }
-            HStack(spacing: Tema.a2) {
-                Text("Påhittat")
-                    .font(Tema.sm)
-                    .foregroundStyle(Tema.textDämpad)
-                    .frame(width: 96, alignment: .leading)
-                Segmentval(val: Binding(get: { b.påhittat }, set: { v in arkiv.bedöm(körning.id) { $0.påhittat = v } }),
-                           alternativ: [(Påhittat?.none, "Ej bedömt")] + Påhittat.allCases.map { (Optional($0), $0.namn) })
+            // Valet har fast bredd. I den smala inspektören hamnar etiketten ovanför, annars
+            // trycker raden ut hela panelen över rutnätet.
+            let påhittat = Segmentval(val: Binding(get: { b.påhittat }, set: { v in arkiv.bedöm(körning.id) { $0.påhittat = v } }),
+                                      alternativ: [(Påhittat?.none, "Ej bedömt")] + Påhittat.allCases.map { (Optional($0), $0.namn) })
+            let etikett = Text("Påhittat").font(Tema.sm).foregroundStyle(Tema.textDämpad)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Tema.a2) {
+                    etikett.frame(width: 96, alignment: .leading)
+                    påhittat
+                }
+                VStack(alignment: .leading, spacing: Tema.a1) {
+                    etikett
+                    påhittat
+                }
             }
             TextField("Egen anteckning", text: $anteckning, axis: .vertical)
                 .lineLimit(1...4)

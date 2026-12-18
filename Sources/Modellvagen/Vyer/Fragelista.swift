@@ -35,7 +35,9 @@ struct Frågelista: View {
                             titleVisibility: .visible, presenting: attTaBort) { f in
             Button("Ta bort frågan och svaren", role: .destructive) { arkiv.taBortFråga(f.id) }
         } message: { f in
-            Text("\(arkiv.svar(på: f.id)) svar och dina betyg på dem försvinner också.")
+            let n = arkiv.svar(på: f.id)
+            Text(n == 1 ? "Svaret på frågan och ditt betyg på det försvinner också."
+                        : "De \(n) svaren på frågan och dina betyg på dem försvinner också.")
         }
     }
 

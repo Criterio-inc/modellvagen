@@ -73,26 +73,46 @@ private struct Inställningsrad: View {
             Label(Dator.beskrivning, systemImage: "cpu")
                 .font(Tema.sm)
                 .foregroundStyle(Tema.textDämpad)
-            HStack(spacing: Tema.a5) {
-                HStack(spacing: Tema.a2) {
-                    Text("Kör varje dokument").font(Tema.sm).foregroundStyle(Tema.textDämpad)
-                    Segmentval(val: $arkiv.inställningar.upprepningar, alternativ: [(1, "1 gång"), (3, "3 gånger"), (5, "5 gånger")])
+            // Etiketterna får aldrig brytas mitt i ett ord. Räcker bredden inte till en rad
+            // hamnar kallstarten på en egen rad, och i ett smalt fönster står valen under varandra.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Tema.a5) { upprepningar; tänkande; kallstart; Spacer(minLength: 0) }
+                VStack(alignment: .leading, spacing: Tema.a3) {
+                    HStack(spacing: Tema.a5) { upprepningar; tänkande }
+                    kallstart
                 }
-                .help("Fler körningar ger median och spridning. Första gången visar kallstarten.")
-                HStack(spacing: Tema.a2) {
-                    Text("Tänkande på datorn").font(Tema.sm).foregroundStyle(Tema.textDämpad)
-                    Segmentval(val: $arkiv.inställningar.tänkandePåDatorn,
-                               alternativ: Inställningar.Tänkande.allCases.map { ($0, $0.namn) })
-                }
-                .help("Modeller som kan tänka gör det före svaret. Det tar tid och tokens, och mäts då med i tiden.")
-                Toggle("Kallstart för varje modell", isOn: $arkiv.inställningar.tömMinnetFöreModell)
-                    .toggleStyle(.checkbox)
-                    .font(Tema.sm)
-                    .help("Töm Ollamas minne före varje ny modell, så att den mäts ensam och från början.")
-                Spacer()
+                VStack(alignment: .leading, spacing: Tema.a3) { upprepningar; tänkande; kallstart }
             }
             .disabled(arkiv.körs)
         }
+    }
+
+    private var upprepningar: some View {
+        @Bindable var arkiv = arkiv
+        return HStack(spacing: Tema.a2) {
+            Text("Kör varje dokument").font(Tema.sm).foregroundStyle(Tema.textDämpad).fixedSize()
+            Segmentval(val: $arkiv.inställningar.upprepningar, alternativ: [(1, "1 gång"), (3, "3 gånger"), (5, "5 gånger")])
+        }
+        .help("Fler körningar ger median och spridning. Första gången visar kallstarten.")
+    }
+
+    private var tänkande: some View {
+        @Bindable var arkiv = arkiv
+        return HStack(spacing: Tema.a2) {
+            Text("Tänkande på datorn").font(Tema.sm).foregroundStyle(Tema.textDämpad).fixedSize()
+            Segmentval(val: $arkiv.inställningar.tänkandePåDatorn,
+                       alternativ: Inställningar.Tänkande.allCases.map { ($0, $0.namn) })
+        }
+        .help("Modeller som kan tänka gör det före svaret. Det tar tid och tokens, och mäts då med i tiden.")
+    }
+
+    private var kallstart: some View {
+        @Bindable var arkiv = arkiv
+        return Toggle("Kallstart för varje modell", isOn: $arkiv.inställningar.tömMinnetFöreModell)
+            .toggleStyle(.checkbox)
+            .font(Tema.sm)
+            .fixedSize()
+            .help("Töm Ollamas minne före varje ny modell, så att den mäts ensam och från början.")
     }
 }
 

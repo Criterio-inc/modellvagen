@@ -42,6 +42,10 @@ struct Huvudvy: View {
             }
         }
         .background(Tema.bg)
+        .sheet(isPresented: Binding(get: { arkiv.visaIntroduktion }, set: { arkiv.visaIntroduktion = $0 }),
+               onDismiss: { arkiv.introduktionStängd() }) {
+            IntroduktionVy().environment(arkiv).temaRot()
+        }
         .alert("Modellvågen", isPresented: Binding(get: { arkiv.meddelande != nil }, set: { if !$0 { arkiv.meddelande = nil } })) {
             Button("OK") { arkiv.meddelande = nil }
         } message: {

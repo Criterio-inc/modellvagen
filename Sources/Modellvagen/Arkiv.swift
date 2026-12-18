@@ -43,6 +43,10 @@ final class Arkiv {
     var valdCell: Cellval?
     var visaFilväljare = false
     var visaModellväljare = false
+    /// Introduktionen visas första gången appen startar.
+    var visaIntroduktion = !UserDefaults.standard.bool(forKey: Arkiv.introduktionNyckel)
+    @ObservationIgnored private var efterIntroduktion: Startval?
+    static let introduktionNyckel = "modellvagen.introduktionVisad"
 
     @ObservationIgnored let lagring: Lagring
     @ObservationIgnored private var körUppgift: Task<Void, Never>?
@@ -79,6 +83,27 @@ final class Arkiv {
 
     private func spara(_ p: Prov) {
         do { try lagring.spara(p) } catch { meddelande = "Provet gick inte att spara: \(error.localizedDescription)" }
+    }
+
+    // MARK: Introduktion
+
+    /// Sparar att introduktionen är sedd och minns hur användaren vill börja.
+    func introduktionKlar(_ val: Startval?) {
+        UserDefaults.standard.set(true, forKey: Self.introduktionNyckel)
+        efterIntroduktion = val
+    }
+
+    /// Körs när introduktionen har stängts helt, så att filväljaren inte
+    /// krockar med arket som försvinner.
+    func introduktionStängd() {
+        UserDefaults.standard.set(true, forKey: Self.introduktionNyckel)
+        let val = efterIntroduktion
+        efterIntroduktion = nil
+        switch val {
+        case .provtexterna: if !körs { läggTillProvtexter() }
+        case .egetDokument: if !körs { visaFilväljare = true }
+        case nil: break
+        }
     }
 
     // MARK: Prov

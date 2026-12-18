@@ -19,9 +19,7 @@ struct ResultatVy: View {
                     .background(Tema.yta)
             }
         } else {
-            Tomt(ikon: "square.grid.3x3",
-                 rubrik: "Inget att visa än",
-                 text: "Lägg till dokument, frågor och modeller till vänster och tryck på Kör provet. Svaren hamnar här, modell för modell.")
+            ScrollView { KomIgångVy() }
         }
     }
 }
@@ -287,6 +285,9 @@ private struct Inspektör: View {
                             .disabled(arkiv.körs)
                     } else {
                         Text("Inte körd än.").font(Tema.sm).foregroundStyle(Tema.textDämpad)
+                        Button("Kör den här rutan") { arkiv.kör(modeller: [modell], dokument: [dokument.id], frågor: [fråga.id]) }
+                            .buttonStyle(.sekundär)
+                            .disabled(arkiv.körs || fråga.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 .padding(Tema.a4)
